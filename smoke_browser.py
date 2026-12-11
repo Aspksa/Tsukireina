@@ -32,6 +32,15 @@ def main():
                 assert page.locator(".folder-node").count()==1
                 assert page.locator(".job-node").count()==2
                 assert page.locator(".core-wave").count()==0
+                assert page.locator("#atlasBar").is_hidden()
+                page.locator("#menuToggle").click()
+                assert page.locator("#atlasBar").is_visible()
+                page.keyboard.press("Escape")
+                assert page.locator("#atlasBar").is_hidden()
+                def menu():
+                    if page.locator("#atlasBar").is_hidden():
+                        page.locator("#menuToggle").click()
+                menu()
                 page.locator("#settingsButton").click()
                 assert page.locator(".palette-sample").count()>=11
                 for theme in ("imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper","lunar"):
@@ -39,6 +48,7 @@ def main():
                     assert page.locator(".record-dot").count()==2
                 page.locator("#lowPower").check()
                 page.locator("#closeDesign").click()
+                menu()
                 for mode in ("circles","hex","force","plate","hud","command","rings"):
                     page.locator("#atlasMode").select_option(mode)
                     assert page.locator(".record-dot").count()==2, mode
@@ -48,6 +58,7 @@ def main():
                 page.locator("#opsButton").click()
                 assert page.locator("#opsJobs .op-row").count()==2
                 page.locator("#closeOps").click()
+                menu()
                 page.locator("#collapseAll").click()
                 assert page.locator(".record-dot").count()==0
                 page.locator("#expandAll").click()
@@ -58,6 +69,7 @@ def main():
                 page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hex')")
                 page.reload()
                 page.wait_for_function("() => document.querySelector('#atlasMode').value==='hex' && document.querySelectorAll('.record-dot').length===2")
+                menu()
                 page.locator("#atlasMode").select_option("rings")
                 with page.expect_download(timeout=20000) as dl:
                     page.locator("#exportPNG").click()
@@ -69,9 +81,11 @@ def main():
                 page.locator("#searchForm button").click()
                 page.locator("#searchResults .search-row").filter(has_text="Test B").wait_for()
                 page.locator("#closeSearch").click()
+                menu()
                 page.locator("#historyButton").click()
                 page.wait_for_function("() => document.querySelectorAll('#historyPlot rect').length > 0")
                 page.locator("#closeHistory").click()
+                menu()
                 page.locator("#contemplate").click()
                 assert page.locator("body.contemplate").count()==1
                 page.keyboard.press("Escape")
@@ -79,6 +93,7 @@ def main():
                 page.locator(f'[data-id="{a}"]').click(force=True)
                 page.wait_for_function("() => document.querySelector('#panel .detail')?.textContent.includes('Чтений: 1')")
                 page.locator("#close").click()
+                menu()
                 page.locator("#reset").click()
                 assert not errors, errors
                 # Fresh browser origin, no inherited localStorage: settings live in SQLite.
