@@ -81,7 +81,7 @@ def main():
                 page.locator("#searchForm button").click()
                 page.locator("#searchResults .search-row").filter(has_text="Test B").wait_for()
                 page.locator("#searchResults .find-node").click()
-                page.wait_for_function("() => document.querySelectorAll(\u0027.record-dot.related\u0027).length > 0")
+                page.wait_for_function("() => document.querySelectorAll('.record-dot.related').length > 0")
                 menu()
                 page.locator("#reset").click()
                 menu()
@@ -99,9 +99,9 @@ def main():
                 menu()
                 page.locator("#reset").click()
                 page.locator("#plus").click()
-                page.wait_for_function("() => fetch(\u0027/api/camera\u0027).then(r=>r.json()).then(r=>r.camera.rings?.zoom>1)")
+                page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>r.camera.rings?.zoom>1)")
                 page.reload()
-                page.wait_for_function("() => document.querySelector(\u0027#scene\u0027).getAttribute(\u0027transform\u0027).includes(\u0027scale(1.2)\u0027)")
+                page.wait_for_function("() => document.querySelector('#scene').getAttribute('transform').includes('scale(1.2)')")
                 menu()
                 assert not errors, errors
                 # Fresh browser origin, no inherited localStorage: settings live in SQLite.
@@ -125,13 +125,13 @@ def main():
                     con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(10000)])
                 start=time.perf_counter()
                 page.reload()
-                page.wait_for_function("() => document.querySelector(\u0027#headerTotal\u0027).textContent.includes(\u002710002\u0027)")
+                page.wait_for_function("() => document.querySelector('#headerTotal').textContent.includes('10002')")
                 menu()
                 page.locator("#atlasMode").select_option("rings")
                 page.locator("#reset").click()
-                page.locator(\u0027.sector[data-sector="Память"] .sector-label\u0027).click(force=True)
-                page.wait_for_function("() => document.querySelector(\u0027#nodePage\u0027).textContent.includes(\u00271000\u0027)")
-                page.wait_for_function("() => document.querySelectorAll(\u0027.sector[data-sector=\"Память\"] .record-dot\u0027).length===1000")
+                page.locator('.sector[data-sector="Память"] .sector-hit').evaluate("(el) => el.dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+                page.wait_for_function("() => document.querySelector('#nodePage').textContent.includes('1000')")
+                page.wait_for_function("() => document.querySelectorAll('.sector[data-sector=\"Память\"] .record-dot').length===1000")
                 elapsed=time.perf_counter()-start
                 print(f"Chromium 10k rows overview+focus: {elapsed:.3f}s")
                 assert elapsed<30, elapsed
