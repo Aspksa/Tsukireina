@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import sys
 import time
+import threading
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -63,6 +64,17 @@ def init_db(path=None):
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+        con.execute("""CREATE TABLE IF NOT EXISTS atlas_jobs (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+            interval_seconds INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'idle',
+            next_run REAL, last_run REAL, message TEXT NOT NULL DEFAULT ''
+        )""")
+        con.executemany("INSERT OR IGNORE INTO atlas_jobs(id,title,interval_seconds) VALUES(?,?,?)",
+                        [("integrity","Проверка SQLite",3600),("backup","Резервная копия SQLite",86400)])
+        con.execute("""CREATE TABLE IF NOT EXISTS atlas_notices (
+            id INTEGER PRIMARY KEY, level TEXT NOT NULL, message TEXT NOT NULL,
+            created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
 
 def event(con, sector, kind, rid):
     con.execute("INSERT INTO atlas_events(sector,kind,record_id) VALUES(?,?,?)",(sector,kind,rid))
@@ -82,7 +94,7 @@ def history(path=None):
     return {"days":days,"recent":recent,"activity":active}
 
 
-NODE_FIELDS = "id,sector,title,cluster,created,last_read,read_count"
+NODE_FIELDS = "id,sector,title,cluster,created,last_read,read_count,length(CAST(body AS BLOB)) AS size_bytes,created AS modified"
 DEFAULT_CLUSTER = "Общее"
 
 def valid_scope(sector, cluster=None):
@@ -126,7 +138,9 @@ def snapshot(path=None):
                 clusters[r["sector"]].append({"name":r["cluster"],"count":r["count"]})
         links = links_for(con,[r["id"] for r in rows])
         active = dict(con.execute("SELECT sector,COUNT(*) FROM atlas_events WHERE created >= datetime('now','-24 hours') GROUP BY sector"))
-    return {"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in SECTORS],
+        jobs=[dict(r) for r in con.execute("SELECT * FROM atlas_jobs ORDER BY id")]
+        notices=[dict(r) for r in con.execute("SELECT * FROM atlas_notices ORDER BY id DESC LIMIT 20")]
+    return {"jobs":jobs,"notices":notices,"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in SECTORS],
             "nodes": rows, "links":links, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
 
 def node_page(sector, cluster=None, offset=0, path=None):
@@ -140,7 +154,7 @@ def load_settings(path=None):
     return json.loads(row[0]) if row else None
 
 def save_settings(payload,path=None):
-    modes=("rings","circles","hex","force","plate","hud")
+    modes=("rings","circles","hex","force","plate","hud","command")
     themes=("lunar","imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper")
     result={}
     for key,allowed in (("mode",modes),("theme",themes),("grouping",("sector","cluster")),("density",(.5,1,1.5))):
@@ -224,6 +238,62 @@ def add_record(payload, path=None):
         event(con,sector,"create",rid)
         return rid
 
+def configure_job(payload,path=None):
+    key=payload.get("id")
+    enabled=payload.get("enabled")
+    if key not in ("integrity","backup") or type(enabled) is not bool:
+        raise ValueError("Неизвестная задача или состояние")
+    with database(path) as con:
+        con.execute("UPDATE atlas_jobs SET enabled=?, next_run=CASE WHEN ? THEN ? ELSE NULL END WHERE id=?",
+                    (int(enabled),int(enabled),time.time(),key))
+    return {"id":key,"enabled":enabled}
+
+def run_due_job(path=None):
+    dbpath=Path(path or DB)
+    with database(dbpath) as con:
+        con.execute("BEGIN IMMEDIATE")
+        row=con.execute("SELECT * FROM atlas_jobs WHERE enabled=1 AND status!='running' AND next_run<=? ORDER BY next_run LIMIT 1",(time.time(),)).fetchone()
+        if not row:
+            return False
+        key=row["id"]
+        con.execute("UPDATE atlas_jobs SET status='running',message='' WHERE id=?",(key,))
+    try:
+        if key=="integrity":
+            with database(dbpath) as con:
+                if [r[0] for r in con.execute("PRAGMA quick_check")]!=["ok"]:
+                    raise RuntimeError("SQLite quick_check: ошибки")
+            message="Проверка SQLite завершена: OK"
+        elif key=="backup":
+            destination=dbpath.parent/"backups"
+            destination.mkdir(exist_ok=True)
+            tmp=destination/"latest.tmp"
+            with contextlib.closing(sqlite3.connect(dbpath)) as source, contextlib.closing(sqlite3.connect(tmp)) as target:
+                source.backup(target)
+            os.replace(tmp,destination/"latest.sqlite3")
+            message="Резервная копия SQLite сохранена"
+        else:
+            raise RuntimeError("Неизвестная задача")
+        status,level="ok","info"
+    except Exception as exc:
+        logging.exception("Maintenance job failed")
+        status,level,message="error","error",str(exc)[:300]
+    with database(dbpath) as con:
+        con.execute("UPDATE atlas_jobs SET status=?,last_run=?,message=?,next_run=CASE WHEN enabled=1 THEN ? ELSE NULL END WHERE id=?",
+                    (status,time.time(),message,time.time()+row["interval_seconds"],key))
+        con.execute("INSERT INTO atlas_notices(level,message) VALUES(?,?)",(level,message))
+        con.execute("DELETE FROM atlas_notices WHERE id NOT IN (SELECT id FROM atlas_notices ORDER BY id DESC LIMIT 200)")
+    return True
+
+def maintenance_worker(stop):
+    with database() as con:
+        con.execute("UPDATE atlas_jobs SET status='error',message='Предыдущий процесс прерван' WHERE status='running'")
+    while not stop.is_set():
+        try:
+            run_due_job()
+        except Exception:
+            logging.exception("Maintenance worker")
+        stop.wait(2)
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logging.info(fmt, *args)
@@ -283,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path not in ("/api/records","/api/read","/api/links","/api/settings"):
+            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -291,6 +361,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path == "/api/jobs":
+                return self.send_data(200,configure_job(payload))
             if self.path == "/api/settings":
                 return self.send_data(200,{"settings":save_settings(payload)})
             if self.path == "/api/read":
@@ -332,12 +404,17 @@ def main():
     STATE.write_text(json.dumps({"port":port,"token":TOKEN}),encoding="utf-8")
     url = f"http://127.0.0.1:{port}/"
     print("Tsukireina:", url, "\nSQLite:", DB, "\nCtrl+C to stop.")
+    stop=threading.Event()
+    worker=threading.Thread(target=maintenance_worker,args=(stop,),daemon=True)
+    worker.start()
     try:
         webbrowser.open(url)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
+        worker.join(timeout=3)
         server.server_close()
         try:
             if json.loads(STATE.read_text(encoding="utf-8"))["token"] == TOKEN:
