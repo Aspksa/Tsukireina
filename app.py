@@ -138,6 +138,8 @@ def add_record(payload, path=None):
     title = payload.get("title")
     body = payload.get("body", "")
     cluster = payload.get("cluster",DEFAULT_CLUSTER)
+    if not isinstance(cluster,str):
+        raise ValueError("Название кластера должно быть текстом")
     valid_scope(sector,cluster)
     if not isinstance(title, str) or not title.strip() or len(title)>200:
         raise ValueError("Введите название до 200 символов")
