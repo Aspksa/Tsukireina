@@ -25,7 +25,7 @@ def main():
                 errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
-                page.wait_for_function("document.querySelectorAll('.record-dot').length === 2")
+                page.wait_for_function("() => document.querySelectorAll('.record-dot').length === 2")
                 assert page.locator("aside").count()==0
                 assert page.locator("#coreButton text").count()==0
                 page.locator("#settingsButton").click()
@@ -47,9 +47,9 @@ def main():
                 page.locator("#groupMode").select_option("sector")
                 page.locator("#groupMode").select_option("cluster")
                 page.locator("#atlasMode").select_option("hex")
-                page.wait_for_function("fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hex')")
+                page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hex')")
                 page.reload()
-                page.wait_for_function("document.querySelector('#atlasMode').value==='hex' && document.querySelectorAll('.record-dot').length===2")
+                page.wait_for_function("() => document.querySelector('#atlasMode').value==='hex' && document.querySelectorAll('.record-dot').length===2")
                 page.locator("#atlasMode").select_option("rings")
                 with page.expect_download(timeout=20000) as dl:
                     page.locator("#exportPNG").click()
@@ -59,20 +59,35 @@ def main():
                 page.locator("#searchButton").click()
                 page.locator("#searchQuery").fill("test b")
                 page.locator("#searchForm button").click()
-                page.wait_for_function("document.querySelector('#searchResults')?.textContent.includes('Test B')")
+                page.locator("#searchResults .search-row").filter(has_text="Test B").wait_for()
                 page.locator("#closeSearch").click()
                 page.locator("#historyButton").click()
-                page.wait_for_function("document.querySelectorAll('#historyPlot rect').length > 0")
+                page.wait_for_function("() => document.querySelectorAll('#historyPlot rect').length > 0")
                 page.locator("#closeHistory").click()
                 page.locator("#contemplate").click()
                 assert page.locator("body.contemplate").count()==1
                 page.keyboard.press("Escape")
                 assert page.locator("body.contemplate").count()==0
                 page.locator(f'[data-id="{a}"]').click(force=True)
-                page.wait_for_function("document.querySelector('#panel .detail')?.textContent.includes('Чтений: 1')")
+                page.wait_for_function("() => document.querySelector('#panel .detail')?.textContent.includes('Чтений: 1')")
                 page.locator("#close").click()
                 page.locator("#reset").click()
                 assert not errors, errors
+                # Fresh browser origin, no inherited localStorage: settings live in SQLite.
+                other=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+                other_thread=threading.Thread(target=other.serve_forever,daemon=True)
+                other_thread.start()
+                try:
+                    page.locator("#atlasMode").select_option("hud")
+                    page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hud')")
+                    fresh=browser.new_page()
+                    fresh.goto(f"http://127.0.0.1:{other.server_port}/")
+                    fresh.wait_for_function("() => document.querySelector('#atlasMode').value==='hud' && document.querySelectorAll('.record-dot').length===2")
+                    fresh.close()
+                finally:
+                    other.shutdown()
+                    other.server_close()
+                    other_thread.join(timeout=5)
                 browser.close()
         finally:
             server.shutdown()
