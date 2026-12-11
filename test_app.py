@@ -128,5 +128,33 @@ class DatabaseTests(unittest.TestCase):
             app.save_settings({"mode":"command"},path)
             self.assertEqual(app.load_settings(path)["mode"],"command")
 
+    def test_precision_camera_and_10000_records(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"precision.sqlite3"
+            app.init_db(path)
+            app.save_camera({"mode":"rings","zoom":3.25,"x":12.5,"y":-80},path)
+            app.save_camera({"mode":"hex","zoom":2,"x":0,"y":5},path)
+            app.init_db(path)
+            self.assertEqual(app.load_camera(path)["rings"],{"zoom":3.25,"x":12.5,"y":-80})
+            self.assertEqual(app.load_camera(path)["hex"]["zoom"],2)
+            with self.assertRaises(ValueError):
+                app.save_camera({"mode":"rings","zoom":11,"x":0,"y":0},path)
+            with app.database(path) as con:
+                con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",
+                    [("Память",f"Record {i}","Bulk") for i in range(10000)])
+            start=time.perf_counter()
+            snap=app.snapshot(path)
+            self.assertEqual(snap["total"],10000)
+            self.assertEqual(len(snap["nodes"]),500)
+            located=app.locate_record(1,path)
+            self.assertEqual(located["offset"],9000)
+            self.assertIn(1,[r["id"] for r in located["nodes"]])
+            self.assertEqual(len(located["nodes"]),1000)
+            self.assertEqual(app.search_records("Record 9999",path=path)["total"],1)
+            elapsed=time.perf_counter()-start
+            print(f"10k records snapshot+locate+search: {elapsed:.3f}s")
+            self.assertLess(elapsed,10)
+
 if __name__ == "__main__":
     unittest.main()
