@@ -28,18 +28,26 @@ def main():
                 page.wait_for_function("() => document.querySelectorAll('.record-dot').length === 2")
                 assert page.locator("aside").count()==0
                 assert page.locator("#coreButton text").count()==0
+                assert page.locator(".actual-satellite").count()==2
+                assert page.locator(".folder-node").count()==1
+                assert page.locator(".job-node").count()==2
+                assert page.locator(".core-wave").count()==0
                 page.locator("#settingsButton").click()
+                assert page.locator(".palette-sample").count()>=11
                 for theme in ("imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper","lunar"):
                     page.locator("#theme").select_option(theme)
                     assert page.locator(".record-dot").count()==2
                 page.locator("#lowPower").check()
                 page.locator("#closeDesign").click()
-                for mode in ("circles","hex","force","plate","hud","rings"):
+                for mode in ("circles","hex","force","plate","hud","command","rings"):
                     page.locator("#atlasMode").select_option(mode)
                     assert page.locator(".record-dot").count()==2, mode
                     assert page.locator(".actual-link").count()==1, mode
                     if mode=="hex":
                         assert page.locator(".mode-outline").first.evaluate("(el)=>el.tagName.toLowerCase()")=="polygon"
+                page.locator("#opsButton").click()
+                assert page.locator("#opsJobs .op-row").count()==2
+                page.locator("#closeOps").click()
                 page.locator("#collapseAll").click()
                 assert page.locator(".record-dot").count()==0
                 page.locator("#expandAll").click()
