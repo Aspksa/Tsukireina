@@ -22,7 +22,7 @@ class DatabaseTests(unittest.TestCase):
     def test_migration_clusters_links_activity(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"old.sqlite3"
-            with sqlite3.connect(path) as con:
+            with app.database(path) as con:
                 con.execute("CREATE TABLE records (id INTEGER PRIMARY KEY, sector TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
                 con.execute("INSERT INTO records(sector,title) VALUES('Память','Старая')")
             app.init_db(path)
