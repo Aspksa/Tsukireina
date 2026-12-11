@@ -171,7 +171,10 @@ def snapshot(path=None):
         jobs=[dict(r) for r in con.execute("SELECT * FROM atlas_jobs ORDER BY id")]
         notices=[dict(r) for r in con.execute("SELECT * FROM atlas_notices ORDER BY id DESC LIMIT 20")]
         pins=[dict(r) for r in con.execute("SELECT * FROM atlas_pins ORDER BY record_id")]
-    return {"pins":pins,"jobs":jobs,"notices":notices,"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in names],
+        camera={r["mode"]:{"zoom":r["zoom"],"x":r["x"],"y":r["y"]} for r in con.execute("SELECT * FROM atlas_camera")}
+        saved=con.execute("SELECT value FROM atlas_settings WHERE id=1").fetchone()
+        settings=json.loads(saved[0]) if saved else None
+    return {"camera":camera,"settings":settings,"pins":pins,"jobs":jobs,"notices":notices,"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in names],
             "nodes": rows, "links":links, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
 
 def node_page(sector, cluster=None, offset=0, path=None):
