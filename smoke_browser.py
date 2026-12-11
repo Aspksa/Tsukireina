@@ -76,6 +76,21 @@ def main():
                 png=Path(dl.value.path()).read_bytes()
                 assert png[:8]==b"\x89PNG\r\n\x1a\n"
                 assert struct.unpack(">II",png[16:24])==(2200,1800)
+                for fmt,expected in [("2k",(2560,1440)),("4k",(3840,2160)),("8k",(7680,4320)),("svg",None)]:
+                    menu()
+                    page.locator("#settingsButton").click()
+                    page.locator("#exportSize").select_option(fmt)
+                    page.locator("#closeDesign").click()
+                    menu()
+                    with page.expect_download(timeout=30000) as dl:
+                        page.locator("#exportPNG").click()
+                    exported=Path(dl.value.path()).read_bytes()
+                    if expected:
+                        assert struct.unpack(">II",exported[16:24])==expected
+                    else:
+                        import xml.etree.ElementTree as ET
+                        assert ET.fromstring(exported).tag.endswith("svg")
+                menu()
                 page.locator("#searchButton").click()
                 page.locator("#searchQuery").fill("test b")
                 page.locator("#searchForm button").click()
@@ -101,6 +116,7 @@ def main():
                 page.wait_for_function("() => document.querySelector('#scene').getAttribute('transform').includes('scale(1)')")
                 page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>Math.abs((r.camera.rings?.zoom||0)-1)<0.00001)")
                 page.locator("#plus").click()
+                page.wait_for_function("() => Math.abs(document.querySelector('#scene').getCTM().a / document.querySelector('#map').getCTM().a - 1.2)<0.00001")
                 page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>Math.abs((r.camera.rings?.zoom||0)-1.2)<0.00001)")
                 page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='rings')")
                 page.reload()
@@ -141,13 +157,14 @@ def main():
                 page.wait_for_function("() => document.querySelectorAll('.neural-sector').length===11")
                 menu()
                 page.locator("#atlasMode").select_option("rings")
-                # Real browser load and focus with 50,000 rows, no fake nodes.
+                page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='rings')")
+                # Real browser load and focus with 100,000 rows, no fake nodes.
                 import time
                 with app.database() as con:
-                    con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(50000)])
+                    con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(100000)])
                 start=time.perf_counter()
                 page.reload()
-                page.wait_for_function("() => document.querySelector('#headerTotal').textContent.includes('50002')")
+                page.wait_for_function("() => document.querySelector('#headerTotal').textContent.includes('100002')")
                 menu()
                 page.locator("#atlasMode").select_option("rings")
                 page.locator("#reset").click()
@@ -155,7 +172,7 @@ def main():
                 page.wait_for_function("() => document.querySelector('#nodePage').textContent.includes('1000')")
                 page.wait_for_function("() => document.querySelectorAll('.sector[data-sector=\"Память\"] .record-dot').length===1000")
                 elapsed=time.perf_counter()-start
-                print(f"Chromium 50k rows overview+focus: {elapsed:.3f}s")
+                print(f"Chromium 100k rows overview+focus: {elapsed:.3f}s")
                 assert elapsed<30, elapsed
                 assert not errors, errors
                 browser.close()

@@ -12,11 +12,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - run: python -m unittest -v
       - run: python -m py_compile app.py
+      - run: python benchmark_ultra.py
   browser:
     runs-on: ubuntu-latest
     steps:
