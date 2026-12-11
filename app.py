@@ -64,6 +64,7 @@ def init_db(path=None):
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+        con.execute("CREATE TABLE IF NOT EXISTS atlas_camera (mode TEXT PRIMARY KEY, zoom REAL NOT NULL, x REAL NOT NULL, y REAL NOT NULL)")
         con.execute("""CREATE TABLE IF NOT EXISTS atlas_jobs (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
             interval_seconds INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'idle',
@@ -191,6 +192,37 @@ def search_records(q,offset=0,path=None):
         total=con.execute("SELECT COUNT(*) FROM records WHERE "+predicate,args).fetchone()[0]
         rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 50 OFFSET ?",(*args,offset))]
     return {"nodes":rows,"total":total,"offset":offset}
+
+CAMERA_MODES=("rings","circles","hex","force","plate","hud","command")
+
+def load_camera(path=None):
+    with database(path) as con:
+        return {r["mode"]:{"zoom":r["zoom"],"x":r["x"],"y":r["y"]} for r in con.execute("SELECT * FROM atlas_camera")}
+
+def save_camera(payload,path=None):
+    mode=payload.get("mode")
+    if mode not in CAMERA_MODES:
+        raise ValueError("Неизвестная геометрия")
+    values=[]
+    for key,lo,hi in (("zoom",.5,10),("x",-20000,20000),("y",-20000,20000)):
+        value=payload.get(key)
+        if type(value) not in (int,float) or not lo<=value<=hi:
+            raise ValueError("Некорректная камера: "+key)
+        values.append(value)
+    with database(path) as con:
+        con.execute("INSERT INTO atlas_camera(mode,zoom,x,y) VALUES(?,?,?,?) ON CONFLICT(mode) DO UPDATE SET zoom=excluded.zoom,x=excluded.x,y=excluded.y",(mode,*values))
+    return {"mode":mode,"zoom":values[0],"x":values[1],"y":values[2]}
+
+def locate_record(rid,path=None):
+    rid=positive_id(rid)
+    with database(path) as con:
+        row=con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE id=?",(rid,)).fetchone()
+        if not row:
+            raise ValueError("Запись не найдена")
+        rank=con.execute("SELECT COUNT(*) FROM records WHERE sector=? AND cluster=? AND id>?",(row["sector"],row["cluster"],rid)).fetchone()[0]
+        offset=rank//1000*1000
+        nodes=page_records(con,row["sector"],row["cluster"],offset,1000)
+        return {"record":dict(row),"nodes":nodes,"links":links_for(con,[n["id"] for n in nodes]),"offset":offset}
 
 def positive_id(value):
     if type(value) is not int or not 0 < value <= 9223372036854775807:
@@ -321,6 +353,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
             if self.path == "/api/settings":
                 return self.send_data(200,{"settings":load_settings()})
+            if self.path == "/api/camera":
+                return self.send_data(200,{"camera":load_camera()})
+            if self.path.startswith("/api/locate?"):
+                from urllib.parse import parse_qs,urlsplit
+                return self.send_data(200,locate_record(int(parse_qs(urlsplit(self.path).query).get("id",["0"])[0])))
             if self.path.startswith("/api/search?"):
                 from urllib.parse import parse_qs,urlsplit
                 query=parse_qs(urlsplit(self.path).query)
@@ -353,7 +390,7 @@ class Handler(BaseHTTPRequestHandler):
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs"):
+            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs","/api/camera"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -361,6 +398,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path == "/api/camera":
+                return self.send_data(200,save_camera(payload))
             if self.path == "/api/jobs":
                 return self.send_data(200,configure_job(payload))
             if self.path == "/api/settings":
