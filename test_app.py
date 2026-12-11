@@ -156,5 +156,44 @@ class DatabaseTests(unittest.TestCase):
             print(f"10k records snapshot+locate+search: {elapsed:.3f}s")
             self.assertLess(elapsed,10)
 
+    def test_neural_50000(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"neural.sqlite3"
+            app.init_db(path)
+            app.create_sector("Новый",path)
+            ids=[app.add_record({"sector":"Новый","title":f"Узел {i}"},path) for i in range(4)]
+            for a,b in zip(ids,ids[1:]):
+                app.link_records(a,b,path,kind="dependency",weight=4)
+            app.pin_record({"id":ids[0],"enabled":True,"x":300,"y":400},path)
+            app.init_db(path)
+            data=app.neighborhood(ids[0],3,path)
+            self.assertEqual(len(data["nodes"]),4)
+            self.assertEqual(max(n["depth"] for n in data["nodes"]),3)
+            self.assertEqual(len(app.neighborhood(ids[0],1,path)["nodes"]),2)
+            self.assertEqual(data["links"][0]["weight"],4)
+            self.assertEqual(data["links"][0]["kind"],"dependency")
+            self.assertEqual(app.snapshot(path)["pins"][0]["record_id"],ids[0])
+            self.assertIn("Новый",[s["name"] for s in app.snapshot(path)["sectors"]])
+            with app.database(path) as con:
+                con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",
+                    [(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(50000)])
+            start=time.perf_counter()
+            for _ in range(20):
+                snap=app.snapshot(path)
+                self.assertEqual(snap["total"],50004)
+                self.assertLessEqual(len(snap["nodes"]),5000)
+                self.assertEqual(app.search_records("Bulk 49999",path=path)["total"],1)
+                self.assertEqual(len(app.neighborhood(ids[0],3,path)["nodes"]),4)
+            elapsed=time.perf_counter()-start
+            print(f"50k database, 20 snapshot/search/graph cycles: {elapsed:.3f}s")
+            self.assertLess(elapsed,60)
+            app.pin_record({"id":ids[0],"enabled":False},path)
+            self.assertFalse(app.snapshot(path)["pins"])
+            self.assertTrue(app.event_stream(0,path)["events"])
+            project=app.add_record({"sector":"Проекты","title":"Проект"},path)
+            app.read_record(project,path)
+            self.assertEqual(app.project_history(project,path)["activity_24h"],2)
+
 if __name__ == "__main__":
     unittest.main()
