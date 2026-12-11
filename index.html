@@ -9,73 +9,144 @@ footer{position:absolute;bottom:15px;left:22px;right:22px;display:flex;align-ite
 dialog{width:min(520px,calc(100vw - 28px));max-height:85dvh;border:1px solid #294550;border-radius:12px;background:#0b1720;color:var(--ink);padding:22px;box-shadow:0 20px 90px #000b;overflow:auto}dialog::backdrop{background:#02070bc9;backdrop-filter:blur(4px)}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px}h2{font-size:19px;margin:0;font-weight:500;letter-spacing:.03em}p{color:var(--muted);line-height:1.5}.stats{display:flex;gap:16px;font-size:12px;color:var(--muted)}.stats b{color:var(--ink)}input,textarea,form button{width:100%;margin-top:9px;padding:11px;border:1px solid #2a424d;border-radius:6px;color:var(--ink);background:#0d202a;font:inherit}textarea{min-height:90px;resize:vertical}form button{color:var(--cyan);cursor:pointer}form button:disabled{opacity:.45;cursor:default}.close{background:none;color:var(--muted);border:0;font-size:25px;cursor:pointer;line-height:1}.record{border-top:1px solid #233842;padding:12px 0;overflow-wrap:anywhere}.record p{white-space:pre-wrap;margin:6px 0}.record small{color:var(--muted)}#message{font-size:12px;color:#d7b17c;min-height:20px;margin-top:8px}#notice{position:absolute;top:15px;left:50%;transform:translateX(-50%);background:#0e2029;border:1px solid #294650;border-radius:5px;padding:8px 13px;color:#a6d9d2;font-size:11px;z-index:3;max-width:90%;text-align:center}#notice[hidden]{display:none}
 @media(max-width:600px){header{padding:0 12px;height:52px}header strong{font-size:13px}.telemetry{gap:7px;letter-spacing:0;font-size:9px}header small{font-size:8px}footer{left:10px;right:10px;bottom:10px}.legend{font-size:9px;max-width:220px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+main{background:radial-gradient(ellipse at 50% 49%,#102631 0%,#091820 28%,#050d16 62%,#02070e 100%)}
+.atlas svg{cursor:grab}.atlas svg.dragging{cursor:grabbing}.atlas svg.dragging *{cursor:grabbing!important}.sector-label{pointer-events:auto;cursor:pointer;font-size:11px}.sector-label:focus{outline:none;fill:#fff}.sector-count{pointer-events:none}.scaffold{fill:none;stroke-linecap:round;opacity:.16;pointer-events:none}.subcluster{cursor:pointer;outline:none}.subcluster:focus,.subcluster:hover{opacity:1!important;filter:url(#glow)}.record-dot{cursor:pointer;transition:opacity .15s,stroke .15s}.record-dot:hover,.record-dot.related{stroke:#d9fff8;stroke-width:1.2;opacity:1!important}.record-dot.dim{opacity:.13!important}.record-dot.born{animation:born 1.1s ease-out}.actual-link{stroke:#92c7d4;stroke-width:.7;opacity:.16;fill:none;pointer-events:none}.actual-link.related{stroke:#b0f9f0;stroke-width:1.8;opacity:.9}.actual-link.dim{opacity:.035}.core-inner{stroke:var(--health,#b9a06c)}.core-button .health-ring{stroke:var(--health,#b9a06c);transition:stroke .3s}.core-button:hover .core-inner{stroke:#e6fff7}.live.offline{color:#ed7989}.activity-ring{fill:none;stroke:#9af7df;stroke-width:1.5;pointer-events:none;animation:flash 1.3s ease-out forwards;transform-box:fill-box;transform-origin:center}
+@keyframes born{0%{opacity:0;stroke:#e6fff8;stroke-width:5}60%{opacity:1;stroke-width:.7}100%{stroke-width:0}}@keyframes flash{0%{opacity:.95;transform:scale(.6)}100%{opacity:0;transform:scale(4)}}
+#focusbar{position:absolute;top:14px;left:18px;right:18px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:none}#focusbar[hidden],#tooltip[hidden]{display:none}#focusbar button,#focusbar select{pointer-events:auto;width:auto;margin:0;padding:7px 10px;background:#091821eb;color:#a8c6ce;border:1px solid #28434f;border-radius:4px;font:11px system-ui;cursor:pointer;max-width:210px}#focusbar span{color:#95c4cb;font:11px ui-monospace,monospace;text-shadow:0 1px 5px #000}#tooltip{position:fixed;z-index:5;pointer-events:none;background:#0c1a24f2;border:1px solid #304d59;border-radius:5px;padding:8px 11px;font-size:11px;max-width:250px;white-space:pre-line;color:#c5e0e6;box-shadow:0 5px 20px #0008;overflow-wrap:anywhere}
+.record button,.paging button,.record input{background:#0d202a;color:#a3d8d0;border:1px solid #29444f;border-radius:4px;padding:6px 9px;font:inherit;width:auto;margin:4px 4px 4px 0;cursor:pointer}.record input{width:120px}.record .detail{white-space:pre-wrap;overflow-wrap:anywhere}.paging{display:flex;align-items:center;gap:8px;font-size:11px;color:#91acb8}.paging button:disabled,#focusbar button:disabled{opacity:.35;cursor:default}.record .meta{font-size:11px;color:#7796a5}.record .error{color:#ef9c91}
+@media(max-width:600px){#focusbar{top:8px;left:8px;right:8px}#focusbar button,#focusbar select{font-size:10px;padding:6px;max-width:150px}.legend{max-width:180px}}
 </style></head><body>
 <header><div><strong>TSUKIREINA</strong><small>ЛУННАЯ ИМПЕРАТРИЦА · АТЛАС</small></div><div class="telemetry"><span id="headerTotal">— ЗАПИСЕЙ</span><span id="live" class="live" role="status">● ПОДКЛЮЧЕНИЕ</span></div></header>
 <main><section class="atlas"><svg id="map" viewBox="0 0 1100 900" role="group" aria-label="Радиальный атлас Tsukireina"><defs><filter id="glow"><feGaussianBlur stdDeviation="2.3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="coreFill"><stop stop-color="#10242c"/><stop offset="1" stop-color="#09141e"/></radialGradient></defs>
-<g id="scene"><g id="rings" aria-hidden="true"></g><g id="links" aria-hidden="true"></g><g id="sectors"></g><g id="satellites"></g>
-<g class="core-button" id="coreButton" role="button" tabindex="0" aria-label="Проверить состояние ядра и базы данных"><circle cx="550" cy="450" r="89" fill="#08151e" stroke="#30434e" stroke-width=".8"/><circle cx="550" cy="450" r="51" fill="none" stroke="#244751" stroke-width=".8"/><circle class="core-inner" cx="550" cy="450" r="42" fill="url(#coreFill)" stroke="#64beb6" stroke-width="1.5" filter="url(#glow)"/><circle cx="550" cy="450" r="34" fill="none" stroke="#38555e" stroke-dasharray="2 7" class="pulse"/><path d="M550 435v13 M542 440a12 12 0 1 0 16 0" fill="none" stroke="#bce5df" stroke-width="1.5" stroke-linecap="round"/></g></g></svg></section>
-<div id="notice" role="status" hidden></div>
-<footer><div class="legend"><b>●</b> Запись SQLite · <span>○</span> Раздел<br>Тусклая сетка и значки — структура атласа</div><div class="controls"><button id="minus" aria-label="Уменьшить">−</button><button id="reset" aria-label="Вернуть в центр">⌾</button><button id="plus" aria-label="Увеличить">+</button></div></footer></main>
-<dialog id="panel" aria-labelledby="heading"><div class="dialog-head"><h2 id="heading">Память</h2><button class="close" id="close" aria-label="Закрыть">×</button></div><p>Записи выбранного раздела · локальная SQLite</p><div class="stats"><span>В разделе: <b id="count">—</b></span><span>Всего: <b id="total">—</b></span></div><form id="form"><input id="title" placeholder="Название записи" maxlength="200" required aria-label="Название"><textarea id="body" placeholder="Содержание" maxlength="20000" aria-label="Содержание"></textarea><button id="save" type="submit" disabled>+ Добавить запись</button></form><div id="message" role="status"></div><div id="records"></div></dialog>
+<g id="scene"><g id="rings" aria-hidden="true"></g><g id="rotors" aria-hidden="true"></g><g id="links" aria-hidden="true"></g><g id="sectors"></g><g id="satellites"></g><g id="effects" aria-hidden="true" pointer-events="none"></g>
+<g class="core-button" id="coreButton" role="button" tabindex="0" aria-label="Проверить состояние ядра и базы данных"><circle cx="550" cy="450" r="89" class="health-ring" fill="#08151e" stroke="#30434e" stroke-width=".8"/><circle cx="550" cy="450" r="51" fill="none" stroke="#244751" stroke-width=".8"/><circle class="core-inner" cx="550" cy="450" r="42" fill="url(#coreFill)" stroke="#64beb6" stroke-width="1.5" filter="url(#glow)"/><circle cx="550" cy="450" r="34" fill="none" stroke="#38555e" stroke-dasharray="2 7" class="pulse"/><path d="M550 435v13 M542 440a12 12 0 1 0 16 0" fill="none" stroke="#bce5df" stroke-width="1.5" stroke-linecap="round"/></g></g></svg></section>
+<div id="notice" role="status" hidden></div><div id="tooltip" hidden></div><div id="focusbar" hidden><button id="overview">← Весь атлас</button><span id="focusName"></span><select id="clusterSelect" aria-label="Вложенный кластер"></select><button id="prevNodes" aria-label="Предыдущая страница точек">‹</button><span id="nodePage"></span><button id="nextNodes" aria-label="Следующая страница точек">›</button><button id="openRecords">Записи / +</button></div>
+<footer><div class="legend"><b>●</b> Запись SQLite · <span>○</span> Раздел<br>Тусклая сетка — структура · линии — связи</div><div class="controls"><button id="minus" aria-label="Уменьшить">−</button><button id="reset" aria-label="Вернуть в центр">⌾</button><button id="plus" aria-label="Увеличить">+</button><button id="fullscreen" aria-label="Полноэкранный режим">⛶</button></div></footer></main>
+<dialog id="panel" aria-labelledby="heading"><div class="dialog-head"><h2 id="heading">Память</h2><button class="close" id="close" aria-label="Закрыть">×</button></div><p>Записи выбранного раздела · локальная SQLite</p><div class="stats"><span>В разделе: <b id="count">—</b></span><span>Всего: <b id="total">—</b></span></div><form id="form"><input id="cluster" placeholder="Кластер (например, Python)" maxlength="80" aria-label="Кластер"><input id="title" placeholder="Название записи" maxlength="200" required aria-label="Название"><textarea id="body" placeholder="Содержание" maxlength="20000" aria-label="Содержание"></textarea><button id="save" type="submit" disabled>+ Добавить запись</button></form><div id="message" role="status"></div><div class="paging"><button id="prevRecords">‹</button><span id="recordPage"></span><button id="nextRecords">›</button></div><div id="records"></div></dialog>
 <script>
 "use strict";
 const ns="http://www.w3.org/2000/svg",$=id=>document.getElementById(id);
 const names=["Память","Знания","Навыки","Опыт","Личность","Задачи","Документы","Проекты","ВКонтакте","Система"];
 const colors=["#69bcb5","#779fc9","#58bdb1","#c8a378","#a19bcf","#7aa5b7","#9aaeb8","#9b9aca","#71a7d6","#c0a478"];
-const sizes=[19,13,25,11,14,9,16,12,17,10];
-let selected=names[0],state=null,request=0,busy=false,zoom=1,noticeTimer;
-const CX=550,CY=450;
+const CX=550,CY=450,TAU=Math.PI*2;
+const baseWeights=[1.25,1.05,1.55,.8,.93,.8,1.1,.95,1.2,.7];
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let selected=names[0],state=null,focused=null,cluster=null,nodeOffset=0,recordOffset=0,focusPage=null,focusEpoch=0,focusBusy=false,recordEpoch=0,busy=false,noticeTimer,refreshBusy=false,signature=null;
+let zoom=1,panX=0,panY=0,drag=null,suppressUntil=0,selectedId=null;
+let positions=new Map(),edges=[],sectorGeometry=new Map(),lastRender=false;
 function el(tag,attrs={},text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n;}
 function point(r,a){return [CX+r*Math.cos(a),CY+r*Math.sin(a)]}
-function arc(r,a,b){const p=point(r,a),q=point(r,b);return "M"+p.join(",")+" A"+r+","+r+" 0 0 1 "+q.join(",")}
+function arc(r,a,b){const p=point(r,a),q=point(r,b);return "M"+p.join(",")+" A"+r+","+r+" 0 "+(b-a>Math.PI?1:0)+" 1 "+q.join(",")}
 function line(group,p,q,color,opacity){group.append(el("line",{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:color,opacity,"stroke-width":.65}))}
-function interactive(g,action){g.addEventListener("click",action);g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();action()}})}
+function interactive(g,action){g.addEventListener("click",e=>{if(performance.now()<suppressUntil)return;e.stopPropagation();action(e)});g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();action(e)}})}
+function stats(name){return state?.sectors.find(s=>s.name===name)||{name,count:0,clusters:[]}}
+function scopeCount(){const s=stats(focused||selected);return cluster===null?s.count:(s.clusters||[]).find(c=>c.name===cluster)?.count||0}
+function geometry(counts){const weights=counts.map((n,i)=>baseWeights[i]+Math.min(3,Math.log2(1+n)/3));const sum=weights.reduce((a,b)=>a+b,0);let a=-Math.PI/2-TAU*weights[0]/sum/2;return weights.map(w=>{const span=TAU*w/sum;const item={a:a+.035,b:a+span-.035,mid:a+span/2};a+=span;return item})}
+function slotLayout(total,a,b,r0,r1){const cols=Math.max(2,Math.ceil(Math.sqrt(Math.max(1,total)*(b-a)*((r0+r1)/2)/(r1-r0)))),rows=Math.ceil(Math.max(1,total)/cols);return j=>{const row=Math.floor(j/cols),col=j%cols,r=r0+(r1-r0)*(row+.5)/rows,phase=(row%6)*.045,ang=a+(b-a)*(.04+.92*((col+.5+phase)/cols));return point(r,ang)}}
+function brightness(node){const last=Date.parse((node.last_read||node.created||"").replace(" ","T")+"Z");const age=Math.max(0,Date.now()-last);return Math.min(1,.48+.14*Math.log2(1+(node.read_count||0))+(age<3600000?.28:0))}
 function glyph(g,x,y,i){const attrs={transform:"translate("+x+" "+y+")"};const icon=el("g",attrs);const paths=["M-3 -3H3V3H-3Z M-1 -1H1 M-1 1H1","M-4 -2H-1L0 -3H4V3H-4Z","M-3 3V-1 M0 3V-4 M3 3V-2","M-3 -3H3V2H0L-2 4V2H-3Z","M-3 0L-1 2L3 -3","M-4 0H4 M0 -4V4","M-3 -2C-3 -4 3 -4 3 -2V2C3 4 -3 4 -3 2Z M-3 0C-1 2 1 2 3 0","M-3 -2L-5 0L-3 2 M3 -2L5 0L3 2","M-3 -2L0 3L3 -2","M-3 0A3 3 0 1 0 3 0A3 3 0 1 0 -3 0 M0 -2V0L1 1"];icon.append(el("path",{d:paths[i]}));g.append(icon)}
-function render(){
- for(const id of ["rings","links","sectors","satellites"])$(id).replaceChildren();
- for(const r of [89,117,302,355,396,416,436])$("rings").append(el("circle",{cx:CX,cy:CY,r,class:"orbit","stroke-dasharray":r===355?"1 12":"none"}));
- for(let j=0;j<90;j++){const a=j*Math.PI*2/90,p=point(432,a),q=point(437,a);line($("rings"),p,q,"#496b78",.17)}
- names.forEach((name,i)=>{
- const a=-Math.PI/2+i*Math.PI*2/names.length,w=Math.PI/names.length-.06,c=colors[i],g=el("g",{class:"sector",style:"color:"+c,tabindex:0,role:"button","aria-label":name});
- const count=state?.sectors.find(s=>s.name===name)?.count??0,nodes=(state?.nodes??[]).filter(n=>n.sector===name);
- g.append(el("path",{d:arc(199,a-w,a+w),class:"sector-hit"}));
- const rows=sizes[i],cols=i===2?11:8,dr=5.1,slots=rows*cols,outer=145+(rows-1)*dr;
- for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
-   const j=row*cols+col,rr=145+row*dr,ang=a-w+(2*w)*(col+.5)/cols,p=point(rr,ang),real=j<Math.min(nodes.length,slots),highlight=real&&j%13===0;
-   const dot=el("circle",{cx:p[0],cy:p[1],r:real?(highlight?2.8:1.8):1.55,fill:c,class:real?"record-dot"+(highlight?" highlight":""):"grid-dot"});
-   if(real)dot.append(el("title",{},nodes[j].title));g.append(dot);
- }
- const lp=point(outer+22,a),anchor=Math.abs(Math.cos(a))<.2?"middle":Math.cos(a)>0?"start":"end";
- const offset=anchor==="start"?6:anchor==="end"?-6:0;
- g.append(el("text",{x:lp[0]+offset,y:lp[1],fill:c,"text-anchor":anchor,class:"sector-label"},name.toUpperCase()));
- g.append(el("text",{x:lp[0]+offset,y:lp[1]+13,fill:c,"text-anchor":anchor,opacity:.65,class:"sector-count"},state?String(count):"—"));
- g.append(el("title",{},name+": "+count+" записей"));
- interactive(g,()=>choose(name));$("sectors").append(g);
- const outerIcons=Math.min(12,Math.max(7+(i%3)*2,nodes.length));
- for(let j=0;j<outerIcons;j++){
-   const ring=j>=7?399:418,idx=j>=7?j-7:j,span=j>=7?Math.max(1,outerIcons-7):Math.min(7,outerIcons),ang=a+(idx-(span-1)/2)*.049,p=point(ring,ang),from=point(outer+4,a+(idx-(span-1)/2)*.025);
-   line($("links"),from,p,c,.105);
-   const s=el("g",{class:"satellite",style:"color:"+c+";opacity:"+(j<nodes.length?1:.42),tabindex:0,role:"button","aria-label":nodes[j]?.title||name});
-   s.append(el("circle",{cx:p[0],cy:p[1],r:8.5}));glyph(s,p[0],p[1],i);s.append(el("title",{},nodes[j]?.title||name));interactive(s,()=>choose(name));$("satellites").append(s);
-   if(j===0&&count>0){const path=el("path",{d:"M"+from.join(",")+" L"+p.join(","),fill:"none"}),particle=el("circle",{r:1.8,fill:c,class:"particle"});particle.append(el("animateMotion",{dur:"5s",begin:(i*.31)+"s",repeatCount:"indefinite",path:path.getAttribute("d")}));$("links").append(particle)}
- }
- });
- $("heading").textContent=selected;$("count").textContent=state?.sectors.find(s=>s.name===selected)?.count??"—";$("total").textContent=state?.total??"—";$("headerTotal").textContent=(state?.total??"—")+" ЗАПИСЕЙ";
+
+function ringDecoration(){
+ for(const r of [89,117,129,302,324,355,374,396,416,436])$("rings").append(el("circle",{cx:CX,cy:CY,r,class:"orbit","stroke-dasharray":r===355?"1 12":"none",opacity:r===117?.2:.11}));
+ for(let i=0;i<2;i++){const r=i?430:371,g=el("g",{"pointer-events":"none"});let d="";for(let j=0;j<180;j++){const a=j*TAU/180,p=point(r,a),q=point(r+(j%5===0?7:2.5),a);d+="M"+p.join(",")+"L"+q.join(",")}g.append(el("path",{d,stroke:i?"#547e8e":"#2c6570","stroke-width":.7,fill:"none",opacity:.28}));for(let j=0;j<5;j++){const a=j*TAU/5+.1;g.append(el("path",{d:arc(r-8,a,a+.18),stroke:"#588f9e","stroke-width":1.2,fill:"none",opacity:.24}))}if(!reduced)g.append(el("animateTransform",{attributeName:"transform",type:"rotate",from:"0 "+CX+" "+CY,to:(i?-360:360)+" "+CX+" "+CY,dur:(i?180:125)+"s",repeatCount:"indefinite"}));$("rotors").append(g)}
 }
-function applyZoom(){ $("scene").setAttribute("transform","translate("+CX+" "+CY+") scale("+zoom+") translate("+(-CX)+" "+(-CY)+")");}
-function setZoom(v){zoom=Math.max(.65,Math.min(2.8,v));applyZoom()}
-$("plus").onclick=()=>setZoom(zoom*1.2);$("minus").onclick=()=>setZoom(zoom/1.2);$("reset").onclick=()=>setZoom(1);
-$("map").addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*(e.deltaY<0?1.12:1/1.12))},{passive:false});
+function drawCluster(group,items,g,a,b,color,capacity){
+ const n=Math.max(capacity,items.length,6),layout=slotLayout(n,a,b,143,286);
+ let scaff="";for(let j=items.length;j<n;j++){const p=layout(j);scaff+="M"+p[0].toFixed(1)+" "+p[1].toFixed(1)+"h.01"}
+ if(scaff)group.append(el("path",{d:scaff,stroke:color,"stroke-width":2.5,class:"scaffold"}));
+ const fragment=document.createDocumentFragment();
+ for(let j=0;j<items.length;j++){const node=items[j],p=layout(j),fresh=lastRender&&node.id>maxKnownId;
+ const dot=el("circle",{cx:p[0],cy:p[1],r:items.length>400?1.5:2.1,fill:color,class:"record-dot"+(fresh&&!reduced?" born":""),opacity:brightness(node),"data-id":node.id,role:"button","aria-label":node.title});
+ dot.append(el("title",{},node.title+" · #"+node.id+" · "+node.cluster));
+ positions.set(node.id,{p,dot,node});fragment.append(dot)}
+ group.append(fragment);
+}
+let maxKnownId=0;
+function render(){
+ for(const id of ["rings","rotors","links","sectors","satellites","effects"])$(id).replaceChildren();
+ positions=new Map();edges=[];sectorGeometry=new Map();ringDecoration();
+ const bySector=new Map(names.map(n=>[n,[]]));for(const n of state?.nodes||[])bySector.get(n.sector)?.push(n);
+ const geo=geometry(names.map(n=>stats(n).count));
+ names.forEach((name,i)=>{
+ const g=geo[i],c=colors[i],s=stats(name),isFocus=focused===name;sectorGeometry.set(name,g);
+ const group=el("g",{class:"sector",style:"color:"+c,opacity:focused&&!isFocus?.27:1});
+ const hit=el("path",{d:arc(215,g.a,g.b),class:"sector-hit",role:"button",tabindex:0,"aria-label":name+": "+s.count+" записей"});interactive(hit,()=>focusSector(name));group.append(hit);
+ let nodes=isFocus&&focusPage?focusPage.nodes:(bySector.get(name)||[]).slice(0,Math.min(150,Math.max(45,Math.round((g.b-g.a)*210))));
+ if(isFocus&&cluster!==null&&!focusPage)nodes=nodes.filter(n=>n.cluster===cluster);
+ const parts=new Map();for(const n of nodes){if(!parts.has(n.cluster))parts.set(n.cluster,[]);parts.get(n.cluster).push(n)}
+ const grouped=[...parts.entries()];if(!grouped.length)grouped.push([cluster||"Общее",[]]);
+ // Reserve a small visible gap between real subclusters; collapse excessive tiny groups into a visual lane, not fake records.
+ const lanes=grouped.length>12?[...grouped.slice(0,11),["Остальные",grouped.slice(11).flatMap(x=>x[1])]]:grouped;
+ let left=g.a;const laneWeights=lanes.map(([,v])=>Math.max(1,Math.sqrt(v.length))),sum=laneWeights.reduce((a,b)=>a+b,0);
+ lanes.forEach(([label,items],k)=>{
+ const width=(g.b-g.a)*laneWeights[k]/sum,a=left+.007,b=left+width-.007;left+=width;if(b<=a)return;
+ const capacity=Math.max(items.length,Math.floor((isFocus?230:95)*width/(g.b-g.a)));
+ drawCluster(group,items,g,a,b,c,capacity);
+ if(lanes.length>1){const p=point(139,a),q=point(292,a);line(group,p,q,c,.25)}
+ if(lanes.length>1&&width>.045){const p=point(300,(a+b)/2),marker=el("circle",{cx:p[0],cy:p[1],r:isFocus?4:2.8,fill:c,opacity:.65,class:"subcluster",tabindex:isFocus?0:-1,role:"button","aria-label":"Кластер "+label});marker.append(el("title",{},label+" · "+items.length+" видимых записей"));interactive(marker,()=>{if(label==="Остальные"&&grouped.length>12){focusSector(name);return}focusSector(name,label)});group.append(marker)}
+ });
+ const lp=point(327,g.mid),anchor=Math.abs(Math.cos(g.mid))<.2?"middle":Math.cos(g.mid)>0?"start":"end",offset=anchor==="start"?4:anchor==="end"?-4:0;
+ const label=el("text",{x:lp[0]+offset,y:lp[1],fill:c,"text-anchor":anchor,class:"sector-label",tabindex:0,role:"button","aria-label":"Открыть "+name},name.toUpperCase());interactive(label,()=>focusSector(name));group.append(label);
+ group.append(el("text",{x:lp[0]+offset,y:lp[1]+13,fill:c,"text-anchor":anchor,opacity:.8,class:"sector-count"},state?String(s.count):"—"));
+ $("sectors").append(group);
+ const icons=Math.min(12,Math.max(4,Math.floor((g.b-g.a)*18)));
+ for(let j=0;j<icons;j++){const r=j%3===0?397:418,ang=g.a+(g.b-g.a)*(j+.5)/icons,p=point(r,ang),from=point(291,ang);line($("links"),from,p,c,.065);const icon=el("g",{class:"satellite",style:"color:"+c,opacity:focused&&!isFocus?.25:.6,tabindex:0,role:"button","aria-label":name});icon.append(el("circle",{cx:p[0],cy:p[1],r:7.8}));glyph(icon,p[0],p[1],i);interactive(icon,()=>focusSector(name));$("satellites").append(icon)}
+ });
+ const seen=new Set();for(const e of [...(state?.links||[]),...(focusPage?.links||[])]){const k=e.source+":"+e.target;if(seen.has(k))continue;seen.add(k);const a=positions.get(e.source),b=positions.get(e.target);if(!a||!b)continue;const path=el("path",{d:"M"+a.p.join(",")+" Q"+CX+" "+CY+" "+b.p.join(","),class:"actual-link"});$("links").append(path);edges.push({...e,path});if(edges.length>=1200)break}
+ if(selectedId!==null)highlight(selectedId);
+ for(const n of [...(state?.nodes||[]),...(focusPage?.nodes||[])])maxKnownId=Math.max(maxKnownId,n.id)
+ lastRender=!!state||lastRender;
+ $("headerTotal").textContent=(state?.total??"—")+" ЗАПИСЕЙ";$("total").textContent=state?.total??"—";$("count").textContent=state?scopeCount():"—";
+ updateFocusBar();
+}
+function highlight(id){const linked=new Set([id]);for(const e of edges)if(e.source===id||e.target===id)linked.add(e.source===id?e.target:e.source);for(const [key,v] of positions){v.dot.classList.toggle("related",linked.has(key));v.dot.classList.toggle("dim",!linked.has(key))}for(const e of edges){const yes=e.source===id||e.target===id;e.path.classList.toggle("related",yes);e.path.classList.toggle("dim",!yes)}}
+function clearHighlight(){selectedId=null;for(const {dot} of positions.values())dot.classList.remove("related","dim");for(const e of edges)e.path.classList.remove("related","dim")}
+function pulse(id){if(reduced)return;const p=positions.get(id)?.p||[CX,CY],r=el("circle",{cx:p[0],cy:p[1],r:10,class:"activity-ring"});$("effects").append(r);setTimeout(()=>r.remove(),1400)}
+function applyZoom(){ $("scene").setAttribute("transform","translate("+panX+" "+panY+") translate("+CX+" "+CY+") scale("+zoom+") translate("+(-CX)+" "+(-CY)+")");}
+function viewPoint(x,y){const p=new DOMPoint(x,y),matrix=$("map").getScreenCTM();return matrix?p.matrixTransform(matrix.inverse()):p}
+function setZoom(value,at={x:CX,y:CY}){const next=Math.max(.5,Math.min(5,value)),ratio=next/zoom;panX=at.x-CX-(at.x-CX-panX)*ratio;panY=at.y-CY-(at.y-CY-panY)*ratio;zoom=next;applyZoom()}
+function centerOn(p,z){zoom=z;panX=-(p[0]-CX)*z;panY=-(p[1]-CY)*z;applyZoom()}
+$("plus").onclick=()=>setZoom(zoom*1.2);$("minus").onclick=()=>setZoom(zoom/1.2);$("reset").onclick=()=>{overview();};
+$("map").addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*(e.deltaY<0?1.13:1/1.13),viewPoint(e.clientX,e.clientY))},{passive:false});
+$("map").addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button!==0)return;const p=viewPoint(e.clientX,e.clientY);drag={id:e.pointerId,x:p.x,y:p.y,sx:panX,sy:panY,cx:e.clientX,cy:e.clientY,moved:false}});
+$("map").addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<5)return;if(!drag.moved){drag.moved=true;$("map").setPointerCapture(e.pointerId);$("map").classList.add("dragging");$("tooltip").hidden=true}const p=viewPoint(e.clientX,e.clientY);panX=drag.sx+p.x-drag.x;panY=drag.sy+p.y-drag.y;applyZoom()});
+function finishDrag(e){if(!drag||drag.id!==e.pointerId)return;if(drag.moved)suppressUntil=performance.now()+250;drag=null;$("map").classList.remove("dragging")}
+for(const event of ["pointerup","pointercancel","lostpointercapture"])$("map").addEventListener(event,finishDrag);
+$("map").addEventListener("pointerleave",()=>{if(drag&&!drag.moved)drag=null;$("tooltip").hidden=true});
+$("fullscreen").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else notify("Полноэкранный режим недоступен. Используйте F11.")}catch{notify("Полноэкранный режим недоступен. Используйте F11.")}};
+document.addEventListener("fullscreenchange",()=>{$("fullscreen").setAttribute("aria-label",document.fullscreenElement?"Выйти из полноэкранного режима":"Полноэкранный режим")});
+$("sectors").addEventListener("pointerover",e=>{const dot=e.target.closest?.("[data-id]");if(!dot||drag?.moved)return;const id=Number(dot.dataset.id),n=positions.get(id)?.node;if(!n)return;highlight(id);$("tooltip").textContent=n.title+"\n#"+id+" · "+n.cluster+"\nЧтений: "+(n.read_count||0);$("tooltip").hidden=false});
+$("sectors").addEventListener("pointermove",e=>{if(!$("tooltip").hidden){$("tooltip").style.left=Math.max(4,Math.min(innerWidth-260,e.clientX+13))+"px";$("tooltip").style.top=Math.max(4,Math.min(innerHeight-100,e.clientY+13))+"px"}});
+$("sectors").addEventListener("pointerout",e=>{if(e.target.closest?.("[data-id]")){$("tooltip").hidden=true;if(selectedId!==null)highlight(selectedId);else clearHighlight()}});
+$("sectors").addEventListener("click",e=>{const dot=e.target.closest?.("[data-id]");if(!dot||performance.now()<suppressUntil)return;e.stopPropagation();const id=Number(dot.dataset.id),n=positions.get(id)?.node;if(n){selectedId=id;highlight(id);pulse(id);openRecord(n)}});
 async function api(path,options){const response=await fetch(path,{cache:"no-store",...options});const data=await response.json();if(!response.ok)throw Error(data.error||"Ошибка сервера");return data;}
-let signature=null;
-async function refresh(){try{state=await api("/api/status");$("live").textContent="● ПОДКЛЮЧЕНО";$("live").classList.remove("offline");}catch(e){state=null;$("live").textContent="○ НЕТ СВЯЗИ";$("live").classList.add("offline");}finally{$("save").disabled=!state||busy;const next=JSON.stringify(state?{total:state.total,sectors:state.sectors,nodes:state.nodes}:null);if(next!==signature){signature=next;render()}}}
-async function load(){const id=++request,name=selected;try{const rows=await api("/api/records?sector="+encodeURIComponent(name));if(id!==request)return;$("records").replaceChildren();if(!rows.length){const p=document.createElement("p");p.textContent="Пока нет записей. Добавьте первую.";$("records").append(p)}for(const r of rows){const item=document.createElement("article");item.className="record";const t=document.createElement("strong"),b=document.createElement("p"),d=document.createElement("small");t.textContent=r.title;b.textContent=r.body;d.textContent=r.created+" UTC";item.append(t,b,d);$("records").append(item);}}catch(e){if(id===request)$("records").textContent="Не удалось загрузить записи.";}}
-function choose(name){selected=name;$("heading").textContent=name;$("count").textContent=state?.sectors.find(s=>s.name===name)?.count??"—";$("message").textContent="";$("records").textContent="Загрузка…";if(!$("panel").open)$("panel").showModal();load();}
-$("close").onclick=()=>$("panel").close();
-$("panel").addEventListener("click",e=>{if(e.target===$("panel")){const r=$("panel").getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$("panel").close()}});
+function post(path,data){if(!state)throw Error("Нет связи с сервером");return api(path,{method:"POST",headers:{"Content-Type":"application/json","X-Local-Token":state.token},body:JSON.stringify(data)})}
+function query(name,c,offset){return "?"+new URLSearchParams({sector:name,offset:String(offset),...(c!==null?{cluster:c}:{})})}
+function updateFocusBar(){
+ $("focusbar").hidden=!focused;if(!focused)return;
+ $("focusName").textContent=focused;
+ const select=$("clusterSelect"),opts=[{value:"",label:"Все кластеры"},...(stats(focused).clusters||[]).map(c=>({value:c.name,label:c.name+" · "+c.count}))];
+ const sig=JSON.stringify(opts);if(select.dataset.sig!==sig){select.replaceChildren();for(const o of opts){const option=document.createElement("option");option.value=o.value;option.textContent=o.label;select.append(option)}select.dataset.sig=sig}select.value=cluster||"";
+ $("nodePage").textContent=(scopeCount()?nodeOffset+1:0)+"–"+Math.min(nodeOffset+(focusPage?.nodes.length||0),scopeCount())+" / "+scopeCount();
+ $("prevNodes").disabled=focusBusy||nodeOffset===0;$("nextNodes").disabled=focusBusy||nodeOffset+1000>=scopeCount();
+}
+async function loadFocus(){if(!focused)return;const epoch=++focusEpoch,name=focused,c=cluster,offset=nodeOffset;focusBusy=true;updateFocusBar();try{const page=await api("/api/nodes"+query(name,c,offset));if(epoch!==focusEpoch)return;focusPage=page;render()}catch(e){if(epoch===focusEpoch)notify("Не удалось загрузить кластер: "+e.message)}finally{if(epoch===focusEpoch){focusBusy=false;updateFocusBar()}}}
+function focusSector(name,c=null){if(focused===name&&cluster===c){if(!focusBusy)openList();return}focused=name;selected=name;cluster=c;nodeOffset=0;focusPage=null;clearHighlight();render();const g=sectorGeometry.get(name);if(g)centerOn(point(218,g.mid),2.1);loadFocus();}
+function overview(){focused=null;cluster=null;focusPage=null;focusEpoch++;focusBusy=false;nodeOffset=0;zoom=1;panX=panY=0;clearHighlight();applyZoom();render()}
+$("overview").onclick=overview;$("clusterSelect").onchange=()=>{cluster=$("clusterSelect").value||null;nodeOffset=0;focusPage=null;clearHighlight();render();loadFocus()};$("prevNodes").onclick=()=>{nodeOffset=Math.max(0,nodeOffset-1000);loadFocus()};$("nextNodes").onclick=()=>{nodeOffset+=1000;loadFocus()};$("openRecords").onclick=()=>openList();
+function health(ok){$("live").textContent=ok?"● ПОДКЛЮЧЕНО":"● ОШИБКА СВЯЗИ";$("live").classList.toggle("offline",!ok);$("coreButton").style.setProperty("--health",ok?"#64beb6":"#ed7989")}
+async function refresh(){if(refreshBusy)return;refreshBusy=true;try{const next=await api("/api/status");state=next;health(!!state.database);const sig=JSON.stringify({total:state.total,sectors:state.sectors,nodes:state.nodes,links:state.links});if(sig!==signature){signature=sig;render();if(focused&&!focusBusy)await loadFocus()}}catch(e){state=null;signature=null;focusPage=null;focusEpoch++;focusBusy=false;health(false);render()}finally{refreshBusy=false;$("save").disabled=!state||busy}}
 function notify(text){clearTimeout(noticeTimer);$("notice").textContent=text;$("notice").hidden=false;noticeTimer=setTimeout(()=>$("notice").hidden=true,3500)}
 interactive($("coreButton"),async()=>{await refresh();notify(state?"SQLite подключена":"Сервер недоступен. Запустите START.bat.")});
-$("form").addEventListener("submit",async e=>{e.preventDefault();if(!state||busy)return;busy=true;$("save").disabled=true;try{await api("/api/records",{method:"POST",headers:{"Content-Type":"application/json","X-Local-Token":state.token},body:JSON.stringify({sector:selected,title:$("title").value,body:$("body").value})});$("form").reset();$("message").textContent="Запись сохранена в SQLite.";await refresh();await load();}catch(e){$("message").textContent=e.message;}finally{busy=false;$("save").disabled=!state;}});
-if(matchMedia("(prefers-reduced-motion: reduce)").matches)$("map").pauseAnimations?.();
+function showPanel(){if(!$("panel").open)$("panel").showModal();$("heading").textContent=selected+(cluster?" / "+cluster:"");$("cluster").value=cluster||"";$("message").textContent="";$("count").textContent=scopeCount();$("total").textContent=state?.total??"—"}
+function openList(){recordOffset=0;showPanel();loadRecords()}
+function openRecord(n){selected=n.sector;if(focused!==n.sector){focused=n.sector;cluster=null;nodeOffset=0;focusPage=null;focusEpoch++;focusBusy=false;render();const g=sectorGeometry.get(n.sector);if(g)centerOn(point(218,g.mid),2.1);loadFocus()}showPanel();recordEpoch++;$("records").replaceChildren();$("recordPage").textContent="Запись #"+n.id;$("prevRecords").disabled=true;$("nextRecords").disabled=true;const item=recordItem(n);$("records").append(item);readInto(n,item);}
+function recordItem(n){const article=document.createElement("article");article.className="record";const title=document.createElement("strong"),meta=document.createElement("p"),btn=document.createElement("button"),body=document.createElement("div");title.textContent=n.title;meta.className="meta";meta.textContent="#"+n.id+" · "+n.cluster+" · "+n.created+" UTC";btn.type="button";btn.textContent="Прочитать";btn.onclick=()=>readInto(n,article);body.className="detail";article.append(title,meta,btn,body);return article}
+async function readInto(n,item){const body=item.querySelector(".detail"),btn=item.querySelector("button");btn.disabled=true;body.textContent="Чтение…";try{const r=await post("/api/read",{id:n.id});if(!item.isConnected)return;body.replaceChildren();const text=document.createElement("p"),meta=document.createElement("p"),input=document.createElement("input"),link=document.createElement("button"),result=document.createElement("p");text.textContent=r.body||"Нет текста.";meta.className="meta";meta.textContent="Чтений: "+r.read_count+" · Связи: "+(r.related.map(x=>"#"+x).join(", ")||"нет");input.type="number";input.min="1";input.step="1";input.placeholder="ID записи";input.setAttribute("aria-label","ID связанной записи");link.type="button";link.textContent="Связать";link.onclick=async()=>{link.disabled=true;try{const target=Number(input.value);if(!Number.isSafeInteger(target)||target<=0)throw Error("Введите ID записи");await post("/api/links",{source:r.id,target});if(!r.related.includes(target))r.related.push(target);meta.textContent="Чтений: "+r.read_count+" · Связи: "+r.related.map(x=>"#"+x).join(", ");result.textContent="Связь сохранена";await refresh();selectedId=r.id;highlight(r.id);pulse(r.id)}catch(e){result.textContent=e.message}finally{link.disabled=false}};body.append(text,meta,input,link,result);btn.hidden=true;selectedId=r.id;await refresh();highlight(r.id);pulse(r.id)}catch(e){body.textContent=e.message}finally{btn.disabled=false}}
+async function loadRecords(){const epoch=++recordEpoch,name=selected,c=cluster;try{const rows=await api("/api/records"+query(name,c,recordOffset));if(epoch!==recordEpoch)return;$("records").replaceChildren();if(!rows.length){const p=document.createElement("p");p.textContent="Пока нет записей на этой странице.";$("records").append(p)}for(const r of rows)$("records").append(recordItem(r));$("recordPage").textContent=(rows.length?recordOffset+1:0)+"–"+(recordOffset+rows.length)+" / "+scopeCount();$("prevRecords").disabled=recordOffset===0;$("nextRecords").disabled=recordOffset+200>=scopeCount()}catch(e){if(epoch===recordEpoch)$("records").textContent=e.message}}
+$("prevRecords").onclick=()=>{recordOffset=Math.max(0,recordOffset-200);loadRecords()};$("nextRecords").onclick=()=>{recordOffset+=200;loadRecords()};
+$("close").onclick=()=>$("panel").close();$("panel").addEventListener("close",()=>{if(selectedId!==null)pulse(selectedId)});$("panel").addEventListener("click",e=>{if(e.target===$("panel")){const r=$("panel").getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$("panel").close()}});
+$("form").addEventListener("submit",async e=>{e.preventDefault();if(!state||busy)return;busy=true;$("save").disabled=true;try{const c=$("cluster").value.trim()||"Общее",r=await post("/api/records",{sector:selected,cluster:c,title:$("title").value,body:$("body").value});$("form").reset();$("cluster").value=c;$("message").textContent="Запись сохранена в SQLite.";if(cluster!==null&&cluster!==c){cluster=c;nodeOffset=0;focusPage=null}await refresh();if(focused)await loadFocus();selectedId=r.id;highlight(r.id);pulse(r.id);recordOffset=0;await loadRecords()}catch(e){$("message").textContent=e.message}finally{busy=false;$("save").disabled=!state}});
 render();refresh();setInterval(refresh,10000);
 </script></body></html>

@@ -25,6 +25,7 @@ STARTED = time.time()
 def database(path=None):
     con = sqlite3.connect(path or DB, timeout=10)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
     try:
         with con:
             yield con
@@ -34,31 +35,119 @@ def database(path=None):
 def init_db(path=None):
     with database(path) as con:
         con.execute("PRAGMA journal_mode=WAL")
+        con.execute("BEGIN IMMEDIATE")
         con.execute("""CREATE TABLE IF NOT EXISTS records (
             id INTEGER PRIMARY KEY, sector TEXT NOT NULL, title TEXT NOT NULL,
             body TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        columns = {r["name"] for r in con.execute("PRAGMA table_info(records)")}
+        for name, definition in (
+            ("cluster", "TEXT NOT NULL DEFAULT 'Общее'"),
+            ("read_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_read", "TEXT"),
+        ):
+            if name not in columns:
+                con.execute(f"ALTER TABLE records ADD COLUMN {name} {definition}")
         con.execute("CREATE INDEX IF NOT EXISTS idx_sector ON records(sector,id)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_cluster ON records(sector,cluster,id)")
+        con.execute("""CREATE TABLE IF NOT EXISTS record_links (
+            source INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+            target INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+            PRIMARY KEY(source,target), CHECK(source < target)
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_link_target ON record_links(target)")
+
+NODE_FIELDS = "id,sector,title,cluster,created,last_read,read_count"
+DEFAULT_CLUSTER = "Общее"
+
+def valid_scope(sector, cluster=None):
+    if sector not in SECTORS:
+        raise ValueError("Неизвестный раздел")
+    if cluster is not None and (not isinstance(cluster,str) or not cluster.strip() or len(cluster)>80):
+        raise ValueError("Название кластера: от 1 до 80 символов")
+
+def page_records(con, sector, cluster=None, offset=0, limit=200):
+    valid_scope(sector, cluster)
+    if type(offset) is not int or not 0 <= offset <= 10000000:
+        raise ValueError("Некорректная страница")
+    sql = "SELECT "+NODE_FIELDS+" FROM records WHERE sector=?"
+    params = [sector]
+    if cluster is not None:
+        sql += " AND cluster=?"
+        params.append(cluster)
+    return [dict(r) for r in con.execute(sql+" ORDER BY id DESC LIMIT ? OFFSET ?", (*params,limit,offset))]
+
+def links_for(con, ids):
+    # Chunked queries stay below SQLite's variable limit, and the graph is bounded.
+    links = set()
+    for start in range(0,len(ids),400):
+        batch=ids[start:start+400]
+        marks=",".join("?" for _ in batch)
+        for row in con.execute(
+            f"SELECT source,target FROM record_links WHERE source IN ({marks}) OR target IN ({marks}) LIMIT 2000",
+            (*batch,*batch)):
+            links.add((row["source"],row["target"]))
+        if len(links)>=2000:
+            break
+    return [{"source":a,"target":b} for a,b in sorted(links)[:2000]]
 
 def snapshot(path=None):
     with database(path) as con:
         counts = dict(con.execute("SELECT sector, COUNT(*) FROM records GROUP BY sector"))
-        rows = [dict(r) for r in con.execute(
-            "SELECT id,sector,title FROM records ORDER BY id DESC LIMIT 5000")]
-    return {"database": True, "sectors": [{"name": s, "count": counts.get(s, 0)} for s in SECTORS],
-            "nodes": rows, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
+        rows = [r for s in SECTORS for r in page_records(con,s,limit=500)]
+        clusters = {s:[] for s in SECTORS}
+        for r in con.execute("SELECT sector,cluster,COUNT(*) AS count FROM records GROUP BY sector,cluster ORDER BY count DESC,cluster"):
+            if r["sector"] in clusters:
+                clusters[r["sector"]].append({"name":r["cluster"],"count":r["count"]})
+        links = links_for(con,[r["id"] for r in rows])
+    return {"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s]} for s in SECTORS],
+            "nodes": rows, "links":links, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
+
+def node_page(sector, cluster=None, offset=0, path=None):
+    with database(path) as con:
+        rows=page_records(con,sector,cluster,offset,1000)
+        return {"nodes":rows,"links":links_for(con,[r["id"] for r in rows]),"offset":offset}
+
+def positive_id(value):
+    if type(value) is not int or not 0 < value <= 9223372036854775807:
+        raise ValueError("Некорректный ID записи")
+    return value
+
+def link_records(source, target, path=None):
+    a,b=sorted((positive_id(source),positive_id(target)))
+    if a==b:
+        raise ValueError("Нельзя связать запись с собой")
+    with database(path) as con:
+        if con.execute("SELECT COUNT(*) FROM records WHERE id IN (?,?)",(a,b)).fetchone()[0]!=2:
+            raise ValueError("Одна из записей не найдена")
+        con.execute("INSERT OR IGNORE INTO record_links(source,target) VALUES(?,?)",(a,b))
+    return {"source":a,"target":b}
+
+def read_record(rid,path=None):
+    rid=positive_id(rid)
+    with database(path) as con:
+        if not con.execute("UPDATE records SET read_count=read_count+1,last_read=CURRENT_TIMESTAMP WHERE id=?",(rid,)).rowcount:
+            raise ValueError("Запись не найдена")
+        record=dict(con.execute("SELECT * FROM records WHERE id=?",(rid,)).fetchone())
+        record["related"]=[r[0] for r in con.execute(
+            "SELECT CASE WHEN source=? THEN target ELSE source END FROM record_links WHERE source=? OR target=? ORDER BY 1 LIMIT 200",(rid,rid,rid))]
+        return record
 
 def add_record(payload, path=None):
     sector = payload.get("sector")
     title = payload.get("title")
     body = payload.get("body", "")
-    if sector not in SECTORS or not isinstance(title, str) or not title.strip() or len(title)>200:
-        raise ValueError("Выберите раздел и введите название до 200 символов")
+    cluster = payload.get("cluster",DEFAULT_CLUSTER)
+    if not isinstance(cluster,str):
+        raise ValueError("Название кластера должно быть текстом")
+    valid_scope(sector,cluster)
+    if not isinstance(title, str) or not title.strip() or len(title)>200:
+        raise ValueError("Введите название до 200 символов")
     if not isinstance(body, str) or len(body)>20000:
         raise ValueError("Текст не должен превышать 20 000 символов")
     with database(path) as con:
-        return con.execute("INSERT INTO records(sector,title,body) VALUES(?,?,?)",
-                           (sector,title.strip(),body)).lastrowid
+        return con.execute("INSERT INTO records(sector,title,body,cluster) VALUES(?,?,?,?)",
+                           (sector,title.strip(),body,cluster.strip())).lastrowid
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -87,15 +176,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
             if self.path == "/api/status":
                 return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, **snapshot()})
-            if self.path.startswith("/api/records?"):
+            if self.path.startswith(("/api/records?","/api/nodes?")):
                 from urllib.parse import parse_qs, urlsplit
-                s = parse_qs(urlsplit(self.path).query).get("sector",[""])[0]
-                if s not in SECTORS:
-                    raise ValueError("Неизвестный раздел")
+                query=parse_qs(urlsplit(self.path).query)
+                s=query.get("sector",[""])[0]
+                cluster=query.get("cluster",[None])[0]
+                offset=int(query.get("offset",["0"])[0])
+                if self.path.startswith("/api/nodes?"):
+                    return self.send_data(200,node_page(s,cluster,offset))
                 with database() as con:
-                    rows = [dict(r) for r in con.execute(
-                        "SELECT * FROM records WHERE sector=? ORDER BY id DESC LIMIT 200",(s,))]
-                return self.send_data(200, rows)
+                    rows=page_records(con,s,cluster,offset,200)
+                return self.send_data(200,rows)
             return self.send_data(404, {"error":"Не найдено"})
         except ValueError as exc:
             self.send_data(400, {"error":str(exc)})
@@ -109,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path != "/api/records":
+            if self.path not in ("/api/records","/api/read","/api/links"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -117,6 +208,10 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path == "/api/read":
+                return self.send_data(200,read_record(payload.get("id")))
+            if self.path == "/api/links":
+                return self.send_data(201,link_records(payload.get("source"),payload.get("target")))
             self.send_data(201, {"id":add_record(payload)})
         except (ValueError, UnicodeError) as exc:
             self.send_data(400, {"error":str(exc)})
