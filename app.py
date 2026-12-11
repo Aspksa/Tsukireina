@@ -62,6 +62,7 @@ def init_db(path=None):
         )""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
+        con.execute("CREATE TABLE IF NOT EXISTS atlas_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
 
 def event(con, sector, kind, rid):
     con.execute("INSERT INTO atlas_events(sector,kind,record_id) VALUES(?,?,?)",(sector,kind,rid))
@@ -133,6 +134,50 @@ def node_page(sector, cluster=None, offset=0, path=None):
         rows=page_records(con,sector,cluster,offset,1000)
         return {"nodes":rows,"links":links_for(con,[r["id"] for r in rows]),"offset":offset}
 
+def load_settings(path=None):
+    with database(path) as con:
+        row=con.execute("SELECT value FROM atlas_settings WHERE id=1").fetchone()
+    return json.loads(row[0]) if row else None
+
+def save_settings(payload,path=None):
+    modes=("rings","circles","hex","force","plate","hud")
+    themes=("lunar","imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper")
+    result={}
+    for key,allowed in (("mode",modes),("theme",themes),("grouping",("sector","cluster")),("density",(.5,1,1.5))):
+        if key in payload:
+            if payload[key] not in allowed or isinstance(payload[key],bool):
+                raise ValueError("Недопустимая настройка: "+key)
+            result[key]=payload[key]
+    for key,lo,hi in (("shape",0,1),("speed",.25,2),("glow",0,1.5),("rotation",0,2),("attraction",0,2),("clusterSize",.65,1.35)):
+        if key in payload:
+            v=payload[key]
+            if type(v) not in (int,float) or not lo<=v<=hi:
+                raise ValueError("Недопустимое значение: "+key)
+            result[key]=v
+    for key in ("low","tour","labels"):
+        if key in payload:
+            if type(payload[key]) is not bool:
+                raise ValueError("Недопустимое значение: "+key)
+            result[key]=payload[key]
+    with database(path) as con:
+        con.execute("INSERT INTO atlas_settings(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
+                    (json.dumps(result,ensure_ascii=False),))
+    return result
+
+def search_records(q,offset=0,path=None):
+    if not isinstance(q,str) or not q.strip() or len(q)>200:
+        raise ValueError("Введите запрос от 1 до 200 символов")
+    if type(offset) is not int or not 0<=offset<=10000000:
+        raise ValueError("Некорректная страница")
+    with database(path) as con:
+        con.create_function("fold",1,lambda s:(s or "").casefold(),deterministic=True)
+        predicate="instr(fold(title),?)>0 OR instr(fold(body),?)>0 OR instr(fold(cluster),?)>0 OR instr(fold(sector),?)>0 OR CAST(id AS TEXT)=?"
+        term=q.strip().casefold()
+        args=(term,term,term,term,term)
+        total=con.execute("SELECT COUNT(*) FROM records WHERE "+predicate,args).fetchone()[0]
+        rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 50 OFFSET ?",(*args,offset))]
+    return {"nodes":rows,"total":total,"offset":offset}
+
 def positive_id(value):
     if type(value) is not int or not 0 < value <= 9223372036854775807:
         raise ValueError("Некорректный ID записи")
@@ -191,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -204,6 +249,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/":
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/api/settings":
+                return self.send_data(200,{"settings":load_settings()})
+            if self.path.startswith("/api/search?"):
+                from urllib.parse import parse_qs,urlsplit
+                query=parse_qs(urlsplit(self.path).query)
+                return self.send_data(200,search_records(query.get("q",[""])[0],int(query.get("offset",["0"])[0])))
             if self.path == "/api/history":
                 return self.send_data(200,history())
             if self.path == "/api/status":
@@ -232,7 +283,7 @@ class Handler(BaseHTTPRequestHandler):
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path not in ("/api/records","/api/read","/api/links"):
+            if self.path not in ("/api/records","/api/read","/api/links","/api/settings"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -240,6 +291,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path == "/api/settings":
+                return self.send_data(200,{"settings":save_settings(payload)})
             if self.path == "/api/read":
                 return self.send_data(200,read_record(payload.get("id")))
             if self.path == "/api/links":
