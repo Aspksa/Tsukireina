@@ -102,8 +102,9 @@ def main():
                 page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>Math.abs((r.camera.rings?.zoom||0)-1)<0.00001)")
                 page.locator("#plus").click()
                 page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>Math.abs((r.camera.rings?.zoom||0)-1.2)<0.00001)")
+                page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='rings')")
                 page.reload()
-                page.wait_for_function("() => document.querySelector('#scene').getAttribute('transform').includes('scale(1.2)')")
+                page.wait_for_function("() => document.querySelector('#atlasMode').value === 'rings' && Math.abs(document.querySelector('#scene').transform.baseVal.getItem(2).matrix.a-1.2)<0.00001")
                 menu()
                 assert not errors, errors
                 # Fresh browser origin, no inherited localStorage: settings live in SQLite.
@@ -121,13 +122,29 @@ def main():
                     other.shutdown()
                     other.server_close()
                     other_thread.join(timeout=5)
-                # Real browser load and focus with 10,000 rows, no fake nodes.
+                # Independent new graph smoke: real data, local traversal, typed links and sector creation.
+                menu()
+                page.locator("#neuralButton").click()
+                page.locator("#localRoot").fill(str(a))
+                page.locator("#localGraph").click()
+                page.wait_for_function("() => document.querySelector('#atlasMode').value==='neural' && document.querySelectorAll('.record-dot').length===2")
+                assert page.locator(".actual-link").count()==1
+                menu()
+                page.locator("#neuralButton").click()
+                page.locator("#newSector").fill("Дополнительный раздел")
+                page.locator("#addSector").click()
+                page.wait_for_function("() => document.querySelector('#neuralMessage').textContent.includes('Раздел создан')")
+                page.locator("#fullGraph").click()
+                page.wait_for_function("() => document.querySelectorAll('.neural-sector').length===11")
+                menu()
+                page.locator("#atlasMode").select_option("rings")
+                # Real browser load and focus with 50,000 rows, no fake nodes.
                 import time
                 with app.database() as con:
-                    con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(10000)])
+                    con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(50000)])
                 start=time.perf_counter()
                 page.reload()
-                page.wait_for_function("() => document.querySelector('#headerTotal').textContent.includes('10002')")
+                page.wait_for_function("() => document.querySelector('#headerTotal').textContent.includes('50002')")
                 menu()
                 page.locator("#atlasMode").select_option("rings")
                 page.locator("#reset").click()
@@ -135,7 +152,7 @@ def main():
                 page.wait_for_function("() => document.querySelector('#nodePage').textContent.includes('1000')")
                 page.wait_for_function("() => document.querySelectorAll('.sector[data-sector=\"Память\"] .record-dot').length===1000")
                 elapsed=time.perf_counter()-start
-                print(f"Chromium 10k rows overview+focus: {elapsed:.3f}s")
+                print(f"Chromium 50k rows overview+focus: {elapsed:.3f}s")
                 assert elapsed<30, elapsed
                 assert not errors, errors
                 browser.close()
