@@ -101,5 +101,32 @@ class DatabaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.search_records("",path=path)
 
+    def test_deep_atlas_jobs_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"deep.sqlite3"
+            app.init_db(path)
+            a=app.add_record({"sector":"Документы","title":"Текст","cluster":"Папка","body":"Привет"},path)
+            snap=app.snapshot(path)
+            self.assertEqual(len(snap["jobs"]),2)
+            self.assertTrue(all(not j["enabled"] for j in snap["jobs"]))
+            self.assertEqual(snap["nodes"][0]["size_bytes"],len("Привет".encode("utf-8")))
+            self.assertEqual(snap["nodes"][0]["modified"],snap["nodes"][0]["created"])
+            self.assertFalse(app.run_due_job(path))
+            app.configure_job({"id":"integrity","enabled":True},path)
+            self.assertTrue(app.run_due_job(path))
+            self.assertEqual(next(j for j in app.snapshot(path)["jobs"] if j["id"]=="integrity")["status"],"ok")
+            app.configure_job({"id":"backup","enabled":True},path)
+            self.assertTrue(app.run_due_job(path))
+            backup=path.parent/"backups"/"latest.sqlite3"
+            self.assertTrue(backup.exists())
+            self.assertEqual(app.snapshot(backup)["total"],1)
+            self.assertEqual(len(app.snapshot(path)["notices"]),2)
+            app.configure_job({"id":"backup","enabled":False},path)
+            self.assertFalse(app.run_due_job(path))
+            with self.assertRaises(ValueError):
+                app.configure_job({"id":"unknown","enabled":True},path)
+            app.save_settings({"mode":"command"},path)
+            self.assertEqual(app.load_settings(path)["mode"],"command")
+
 if __name__ == "__main__":
     unittest.main()
