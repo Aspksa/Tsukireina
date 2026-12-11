@@ -57,12 +57,25 @@ def init_db(path=None):
             PRIMARY KEY(source,target), CHECK(source < target)
         )""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_link_target ON record_links(target)")
+        columns={r["name"] for r in con.execute("PRAGMA table_info(record_links)")}
+        if "kind" not in columns:
+            con.execute("ALTER TABLE record_links ADD COLUMN kind TEXT NOT NULL DEFAULT 'related'")
+        if "weight" not in columns:
+            con.execute("ALTER TABLE record_links ADD COLUMN weight INTEGER NOT NULL DEFAULT 1")
+        con.execute("CREATE TABLE IF NOT EXISTS atlas_sectors (name TEXT PRIMARY KEY, sort_order INTEGER NOT NULL)")
+        con.executemany("INSERT OR IGNORE INTO atlas_sectors(name,sort_order) VALUES(?,?)",[(s,i) for i,s in enumerate(SECTORS)])
+        con.execute("INSERT OR IGNORE INTO atlas_sectors SELECT DISTINCT sector,1000 FROM records")
+        con.execute("""CREATE TABLE IF NOT EXISTS atlas_pins (
+            record_id INTEGER PRIMARY KEY REFERENCES records(id) ON DELETE CASCADE,
+            x REAL NOT NULL, y REAL NOT NULL
+        )""")
         con.execute("""CREATE TABLE IF NOT EXISTS atlas_events (
             id INTEGER PRIMARY KEY, sector TEXT NOT NULL, kind TEXT NOT NULL,
             record_id INTEGER, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_record ON atlas_events(record_id,id)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_camera (mode TEXT PRIMARY KEY, zoom REAL NOT NULL, x REAL NOT NULL, y REAL NOT NULL)")
         con.execute("""CREATE TABLE IF NOT EXISTS atlas_jobs (
@@ -70,6 +83,9 @@ def init_db(path=None):
             interval_seconds INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'idle',
             next_run REAL, last_run REAL, message TEXT NOT NULL DEFAULT ''
         )""")
+        columns={r["name"] for r in con.execute("PRAGMA table_info(atlas_jobs)")}
+        if "started_at" not in columns:
+            con.execute("ALTER TABLE atlas_jobs ADD COLUMN started_at REAL")
         con.executemany("INSERT OR IGNORE INTO atlas_jobs(id,title,interval_seconds) VALUES(?,?,?)",
                         [("integrity","Проверка SQLite",3600),("backup","Резервная копия SQLite",86400)])
         con.execute("""CREATE TABLE IF NOT EXISTS atlas_notices (
@@ -98,14 +114,26 @@ def history(path=None):
 NODE_FIELDS = "id,sector,title,cluster,created,last_read,read_count,length(CAST(body AS BLOB)) AS size_bytes,created AS modified"
 DEFAULT_CLUSTER = "Общее"
 
-def valid_scope(sector, cluster=None):
-    if sector not in SECTORS:
+def sector_names(con):
+    return [r[0] for r in con.execute("SELECT name FROM atlas_sectors ORDER BY sort_order,name")]
+
+def create_sector(name,path=None):
+    if not isinstance(name,str) or not name.strip() or len(name.strip())>60:
+        raise ValueError("Название раздела: 1–60 символов")
+    name=name.strip()
+    with database(path) as con:
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("INSERT OR IGNORE INTO atlas_sectors VALUES(?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM atlas_sectors))",(name,))
+    return {"name":name}
+
+def valid_scope(sector, cluster=None, con=None):
+    if not isinstance(sector,str) or (sector not in SECTORS and (con is None or not con.execute("SELECT 1 FROM atlas_sectors WHERE name=?",(sector,)).fetchone())):
         raise ValueError("Неизвестный раздел")
     if cluster is not None and (not isinstance(cluster,str) or not cluster.strip() or len(cluster)>80):
         raise ValueError("Название кластера: от 1 до 80 символов")
 
 def page_records(con, sector, cluster=None, offset=0, limit=200):
-    valid_scope(sector, cluster)
+    valid_scope(sector, cluster, con)
     if type(offset) is not int or not 0 <= offset <= 10000000:
         raise ValueError("Некорректная страница")
     sql = "SELECT "+NODE_FIELDS+" FROM records WHERE sector=?"
@@ -122,18 +150,19 @@ def links_for(con, ids):
         batch=ids[start:start+400]
         marks=",".join("?" for _ in batch)
         for row in con.execute(
-            f"SELECT source,target FROM record_links WHERE source IN ({marks}) OR target IN ({marks}) LIMIT 2000",
+            f"SELECT source,target,kind,weight FROM record_links WHERE source IN ({marks}) OR target IN ({marks}) LIMIT 2000",
             (*batch,*batch)):
-            links.add((row["source"],row["target"]))
+            links.add((row["source"],row["target"],row["kind"],row["weight"]))
         if len(links)>=2000:
             break
-    return [{"source":a,"target":b} for a,b in sorted(links)[:2000]]
+    return [{"source":a,"target":b,"kind":k,"weight":w} for a,b,k,w in sorted(links)[:2000]]
 
 def snapshot(path=None):
     with database(path) as con:
         counts = dict(con.execute("SELECT sector, COUNT(*) FROM records GROUP BY sector"))
-        rows = [r for s in SECTORS for r in page_records(con,s,limit=500)]
-        clusters = {s:[] for s in SECTORS}
+        names=sector_names(con)
+        rows = [r for s in names for r in page_records(con,s,limit=min(500,max(1,5000//len(names))))]
+        clusters = {s:[] for s in names}
         for r in con.execute("SELECT sector,cluster,COUNT(*) AS count FROM records GROUP BY sector,cluster ORDER BY count DESC,cluster"):
             if r["sector"] in clusters:
                 clusters[r["sector"]].append({"name":r["cluster"],"count":r["count"]})
@@ -141,7 +170,11 @@ def snapshot(path=None):
         active = dict(con.execute("SELECT sector,COUNT(*) FROM atlas_events WHERE created >= datetime('now','-24 hours') GROUP BY sector"))
         jobs=[dict(r) for r in con.execute("SELECT * FROM atlas_jobs ORDER BY id")]
         notices=[dict(r) for r in con.execute("SELECT * FROM atlas_notices ORDER BY id DESC LIMIT 20")]
-    return {"jobs":jobs,"notices":notices,"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in SECTORS],
+        pins=[dict(r) for r in con.execute("SELECT * FROM atlas_pins ORDER BY record_id")]
+        camera={r["mode"]:{"zoom":r["zoom"],"x":r["x"],"y":r["y"]} for r in con.execute("SELECT * FROM atlas_camera")}
+        saved=con.execute("SELECT value FROM atlas_settings WHERE id=1").fetchone()
+        settings=json.loads(saved[0]) if saved else None
+    return {"camera":camera,"settings":settings,"pins":pins,"jobs":jobs,"notices":notices,"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in names],
             "nodes": rows, "links":links, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
 
 def node_page(sector, cluster=None, offset=0, path=None):
@@ -155,7 +188,7 @@ def load_settings(path=None):
     return json.loads(row[0]) if row else None
 
 def save_settings(payload,path=None):
-    modes=("rings","circles","hex","force","plate","hud","command")
+    modes=("rings","circles","hex","force","plate","hud","command","neural")
     themes=("lunar","imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper")
     result={}
     for key,allowed in (("mode",modes),("theme",themes),("grouping",("sector","cluster")),("density",(.5,1,1.5))):
@@ -191,9 +224,10 @@ def search_records(q,offset=0,path=None):
         args=(term,term,term,term,term)
         total=con.execute("SELECT COUNT(*) FROM records WHERE "+predicate,args).fetchone()[0]
         rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 50 OFFSET ?",(*args,offset))]
-    return {"nodes":rows,"total":total,"offset":offset}
+        match_ids=[r[0] for r in con.execute("SELECT id FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 5000",args)]
+    return {"nodes":rows,"total":total,"offset":offset,"match_ids":match_ids}
 
-CAMERA_MODES=("rings","circles","hex","force","plate","hud","command")
+CAMERA_MODES=("rings","circles","hex","force","plate","hud","command","neural")
 
 def load_camera(path=None):
     with database(path) as con:
@@ -229,17 +263,21 @@ def positive_id(value):
         raise ValueError("Некорректный ID записи")
     return value
 
-def link_records(source, target, path=None):
+def link_records(source, target, path=None, kind="related", weight=1):
+    if kind not in ("related","reference","dependency") or type(weight) is not int or not 1<=weight<=5:
+        raise ValueError("Некорректный тип или вес связи")
     a,b=sorted((positive_id(source),positive_id(target)))
     if a==b:
         raise ValueError("Нельзя связать запись с собой")
     with database(path) as con:
         if con.execute("SELECT COUNT(*) FROM records WHERE id IN (?,?)",(a,b)).fetchone()[0]!=2:
             raise ValueError("Одна из записей не найдена")
-        if con.execute("INSERT OR IGNORE INTO record_links(source,target) VALUES(?,?)",(a,b)).rowcount:
+        prior=con.execute("SELECT kind,weight FROM record_links WHERE source=? AND target=?",(a,b)).fetchone()
+        if prior is None or (prior["kind"],prior["weight"])!=(kind,weight):
+            con.execute("INSERT INTO record_links(source,target,kind,weight) VALUES(?,?,?,?) ON CONFLICT(source,target) DO UPDATE SET kind=excluded.kind,weight=excluded.weight",(a,b,kind,weight))
             sector=con.execute("SELECT sector FROM records WHERE id=?",(source,)).fetchone()[0]
             event(con,sector,"link",source)
-    return {"source":a,"target":b}
+    return {"source":a,"target":b,"kind":kind,"weight":weight}
 
 def read_record(rid,path=None):
     rid=positive_id(rid)
@@ -259,12 +297,12 @@ def add_record(payload, path=None):
     cluster = payload.get("cluster",DEFAULT_CLUSTER)
     if not isinstance(cluster,str):
         raise ValueError("Название кластера должно быть текстом")
-    valid_scope(sector,cluster)
     if not isinstance(title, str) or not title.strip() or len(title)>200:
         raise ValueError("Введите название до 200 символов")
     if not isinstance(body, str) or len(body)>20000:
         raise ValueError("Текст не должен превышать 20 000 символов")
     with database(path) as con:
+        valid_scope(sector,cluster,con)
         rid=con.execute("INSERT INTO records(sector,title,body,cluster) VALUES(?,?,?,?)",
                         (sector,title.strip(),body,cluster.strip())).lastrowid
         event(con,sector,"create",rid)
@@ -288,7 +326,8 @@ def run_due_job(path=None):
         if not row:
             return False
         key=row["id"]
-        con.execute("UPDATE atlas_jobs SET status='running',message='' WHERE id=?",(key,))
+        con.execute("UPDATE atlas_jobs SET status='running',message='',started_at=? WHERE id=?",(time.time(),key))
+        event(con,"Система","job_start",None)
     try:
         if key=="integrity":
             with database(dbpath) as con:
@@ -312,6 +351,7 @@ def run_due_job(path=None):
     with database(dbpath) as con:
         con.execute("UPDATE atlas_jobs SET status=?,last_run=?,message=?,next_run=CASE WHEN enabled=1 THEN ? ELSE NULL END WHERE id=?",
                     (status,time.time(),message,time.time()+row["interval_seconds"],key))
+        event(con,"Система","job_error" if status=="error" else "job_ok",None)
         con.execute("INSERT INTO atlas_notices(level,message) VALUES(?,?)",(level,message))
         con.execute("DELETE FROM atlas_notices WHERE id NOT IN (SELECT id FROM atlas_notices ORDER BY id DESC LIMIT 200)")
     return True
@@ -325,6 +365,75 @@ def maintenance_worker(stop):
         except Exception:
             logging.exception("Maintenance worker")
         stop.wait(2)
+
+def pin_record(payload,path=None):
+    rid=positive_id(payload.get("id"))
+    enabled=payload.get("enabled")
+    if type(enabled) is not bool:
+        raise ValueError("Некорректное состояние")
+    with database(path) as con:
+        if not con.execute("SELECT 1 FROM records WHERE id=?",(rid,)).fetchone():
+            raise ValueError("Запись не найдена")
+        if enabled:
+            x,y=payload.get("x"),payload.get("y")
+            if any(type(v) not in (float,int) or not -20000<=v<=20000 for v in (x,y)):
+                raise ValueError("Некорректные координаты")
+            con.execute("INSERT INTO atlas_pins VALUES(?,?,?) ON CONFLICT(record_id) DO UPDATE SET x=excluded.x,y=excluded.y",(rid,x,y))
+        else:
+            con.execute("DELETE FROM atlas_pins WHERE record_id=?",(rid,))
+    return {"id":rid,"enabled":enabled}
+
+def neighborhood(rid,depth=3,path=None):
+    rid=positive_id(rid)
+    if type(depth) is not int or not 1<=depth<=3:
+        raise ValueError("Глубина: 1–3")
+    with database(path) as con:
+        if not con.execute("SELECT 1 FROM records WHERE id=?",(rid,)).fetchone():
+            raise ValueError("Запись не найдена")
+        seen={rid:0}
+        frontier=[rid]
+        truncated=False
+        for level in range(1,depth+1):
+            nxt=[]
+            for start in range(0,len(frontier),300):
+                batch=frontier[start:start+300]
+                marks=",".join("?" for _ in batch)
+                sql=f"SELECT source,target FROM record_links WHERE source IN ({marks}) OR target IN ({marks}) ORDER BY source,target LIMIT 4001"
+                rows=con.execute(sql,(*batch,*batch)).fetchall()
+                if len(rows)>4000: truncated=True
+                for a,b in rows[:4000]:
+                    for candidate in (a,b):
+                        if candidate in seen: continue
+                        if len(seen)>=400:
+                            truncated=True
+                            continue
+                        seen[candidate]=level
+                        nxt.append(candidate)
+            frontier=nxt
+            if not frontier: break
+        ids=list(seen)
+        marks=",".join("?" for _ in ids)
+        nodes=[{**dict(r),"depth":seen[r["id"]]} for r in con.execute("SELECT "+NODE_FIELDS+f" FROM records WHERE id IN ({marks})",ids)]
+        links=[e for e in links_for(con,ids) if e["source"] in seen and e["target"] in seen]
+    return {"root":rid,"nodes":nodes,"links":links,"truncated":truncated}
+
+def project_history(rid,path=None):
+    rid=positive_id(rid)
+    with database(path) as con:
+        row=con.execute("SELECT id,title,cluster FROM records WHERE id=? AND sector='Проекты'",(rid,)).fetchone()
+        if row is None:
+            raise ValueError("Проект не найден")
+        events=[dict(r) for r in con.execute("SELECT kind,created,record_id FROM atlas_events WHERE record_id=? ORDER BY id DESC LIMIT 50",(rid,))]
+        count=con.execute("SELECT COUNT(*) FROM atlas_events WHERE record_id=? AND created>=datetime('now','-24 hours')",(rid,)).fetchone()[0]
+    return {"project":dict(row),"events":events,"activity_24h":count}
+
+def event_stream(after=0,path=None):
+    if type(after) is not int or after<0:
+        raise ValueError("Некорректный курсор")
+    with database(path) as con:
+        latest=con.execute("SELECT COALESCE(MAX(id),0) FROM atlas_events").fetchone()[0]
+        rows=[dict(r) for r in con.execute("SELECT id,sector,kind,record_id,created FROM atlas_events WHERE id>? ORDER BY id LIMIT 200",(after,))]
+    return {"events":rows,"latest":latest}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -351,6 +460,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/":
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.startswith("/api/project?"):
+                from urllib.parse import parse_qs,urlsplit
+                return self.send_data(200,project_history(int(parse_qs(urlsplit(self.path).query).get("id",["0"])[0])))
+            if self.path.startswith(("/api/neighborhood?","/api/events?")):
+                from urllib.parse import parse_qs,urlsplit
+                q=parse_qs(urlsplit(self.path).query)
+                if self.path.startswith("/api/events?"):
+                    return self.send_data(200,event_stream(int(q.get("after",["0"])[0])))
+                return self.send_data(200,neighborhood(int(q.get("id",["0"])[0]),int(q.get("depth",["3"])[0])))
             if self.path == "/api/settings":
                 return self.send_data(200,{"settings":load_settings()})
             if self.path == "/api/camera":
@@ -390,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs","/api/camera"):
+            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs","/api/camera","/api/pin","/api/sectors"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -398,6 +516,10 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path == "/api/pin":
+                return self.send_data(200,pin_record(payload))
+            if self.path == "/api/sectors":
+                return self.send_data(201,create_sector(payload.get("name")))
             if self.path == "/api/camera":
                 return self.send_data(200,save_camera(payload))
             if self.path == "/api/jobs":
@@ -407,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/read":
                 return self.send_data(200,read_record(payload.get("id")))
             if self.path == "/api/links":
-                return self.send_data(201,link_records(payload.get("source"),payload.get("target")))
+                return self.send_data(201,link_records(payload.get("source"),payload.get("target"),kind=payload.get("kind","related"),weight=payload.get("weight",1)))
             self.send_data(201, {"id":add_record(payload)})
         except (ValueError, UnicodeError) as exc:
             self.send_data(400, {"error":str(exc)})
