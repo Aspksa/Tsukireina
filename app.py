@@ -1,6 +1,8 @@
 """Tsukireina local atlas, Python 3.10+, no third-party dependencies."""
 import contextlib
 import json
+import gzip
+from collections import OrderedDict
 import logging
 import os
 from pathlib import Path
@@ -92,6 +94,12 @@ def init_db(path=None):
             id INTEGER PRIMARY KEY, level TEXT NOT NULL, message TEXT NOT NULL,
             created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        con.execute("CREATE TABLE IF NOT EXISTS atlas_revision (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL)")
+        con.execute("INSERT OR IGNORE INTO atlas_revision VALUES(1,0)")
+        for table in ("records","record_links","atlas_sectors","atlas_pins","atlas_events","atlas_settings","atlas_camera","atlas_jobs","atlas_notices"):
+            for action in ("INSERT","UPDATE","DELETE"):
+                con.execute(f"CREATE TRIGGER IF NOT EXISTS revision_{table}_{action} AFTER {action} ON {table} BEGIN UPDATE atlas_revision SET version=version+1 WHERE id=1; END")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_events_created_sector ON atlas_events(created,sector)")
 
 def event(con, sector, kind, rid):
     con.execute("INSERT INTO atlas_events(sector,kind,record_id) VALUES(?,?,?)",(sector,kind,rid))
@@ -191,7 +199,7 @@ def save_settings(payload,path=None):
     modes=("rings","circles","hex","force","plate","hud","command","neural")
     themes=("lunar","imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper")
     result={}
-    for key,allowed in (("mode",modes),("theme",themes),("grouping",("sector","cluster")),("density",(.5,1,1.5))):
+    for key,allowed in (("mode",modes),("theme",themes),("grouping",("sector","cluster")),("density",(.5,1,1.5)),("quality",("auto","eco","balanced","ultra","fast")),("exportSize",("native","fhd","2k","4k","8k","svg"))):
         if key in payload:
             if payload[key] not in allowed or isinstance(payload[key],bool):
                 raise ValueError("Недопустимая настройка: "+key)
@@ -222,9 +230,20 @@ def search_records(q,offset=0,path=None):
         predicate="instr(fold(title),?)>0 OR instr(fold(body),?)>0 OR instr(fold(cluster),?)>0 OR instr(fold(sector),?)>0 OR CAST(id AS TEXT)=?"
         term=q.strip().casefold()
         args=(term,term,term,term,term)
-        total=con.execute("SELECT COUNT(*) FROM records WHERE "+predicate,args).fetchone()[0]
-        rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 50 OFFSET ?",(*args,offset))]
-        match_ids=[r[0] for r in con.execute("SELECT id FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 5000",args)]
+        # Scan the case-folded predicate once, retaining only bounded IDs.
+        total=0
+        match_ids=[]
+        page_ids=[]
+        for (rid,) in con.execute("SELECT id FROM records WHERE "+predicate+" ORDER BY id DESC",args):
+            if total<5000:
+                match_ids.append(rid)
+            if offset<=total<offset+50:
+                page_ids.append(rid)
+            total+=1
+        rows=[]
+        if page_ids:
+            marks=",".join("?" for _ in page_ids)
+            rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+f" FROM records WHERE id IN ({marks}) ORDER BY id DESC",page_ids)]
     return {"nodes":rows,"total":total,"offset":offset,"match_ids":match_ids}
 
 CAMERA_MODES=("rings","circles","hex","force","plate","hud","command","neural")
@@ -238,7 +257,7 @@ def save_camera(payload,path=None):
     if mode not in CAMERA_MODES:
         raise ValueError("Неизвестная геометрия")
     values=[]
-    for key,lo,hi in (("zoom",.5,10),("x",-20000,20000),("y",-20000,20000)):
+    for key,lo,hi in (("zoom",.5,20),("x",-20000,20000),("y",-20000,20000)):
         value=payload.get(key)
         if type(value) not in (int,float) or not lo<=value<=hi:
             raise ValueError("Некорректная камера: "+key)
@@ -435,16 +454,47 @@ def event_stream(after=0,path=None):
         rows=[dict(r) for r in con.execute("SELECT id,sector,kind,record_id,created FROM atlas_events WHERE id>? ORDER BY id LIMIT 200",(after,))]
     return {"events":rows,"latest":latest}
 
+_status_cache=OrderedDict()
+_status_lock=threading.Lock()
+
+def status_revision(path=None):
+    with database(path) as con:
+        version=con.execute("SELECT version FROM atlas_revision WHERE id=1").fetchone()[0]
+    # Time-dependent 24h activity is refreshed at minute boundaries.
+    return f"{version}:{int(time.time()//60)}"
+
+def cached_status(since=None,path=None):
+    key=str(Path(path or DB).resolve())
+    revision=status_revision(path)
+    if since==revision:
+        return {"unchanged":True,"revision":revision}
+    with _status_lock:
+        entry=_status_cache.get(key)
+        if entry and entry[0]==revision:
+            _status_cache.move_to_end(key)
+            return entry[1]
+        data={"revision":revision,**snapshot(path)}
+        _status_cache[key]=(revision,data)
+        while len(_status_cache)>4:
+            _status_cache.popitem(last=False)
+        return data
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logging.info(fmt, *args)
 
     def send_data(self, status, data, kind="application/json; charset=utf-8"):
         if not isinstance(data, bytes):
-            data = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            data = json.dumps(data, ensure_ascii=False, separators=(",",":")).encode("utf-8")
+        compressed=len(data)>2048 and "gzip" in self.headers.get("Accept-Encoding","").lower()
+        if compressed:
+            data=gzip.compress(data,compresslevel=3)
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
+        if compressed:
+            self.send_header("Content-Encoding","gzip")
+        self.send_header("Vary","Accept-Encoding")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
@@ -482,8 +532,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200,search_records(query.get("q",[""])[0],int(query.get("offset",["0"])[0])))
             if self.path == "/api/history":
                 return self.send_data(200,history())
-            if self.path == "/api/status":
-                return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, **snapshot()})
+            if self.path=="/api/status" or self.path.startswith("/api/status?"):
+                from urllib.parse import parse_qs,urlsplit
+                since=parse_qs(urlsplit(self.path).query).get("since",[None])[0]
+                return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, **cached_status(since)})
+            if self.path=="/layout-worker.js":
+                return self.send_data(200,(ROOT/"layout-worker.js").read_bytes(),"text/javascript; charset=utf-8")
             if self.path.startswith(("/api/records?","/api/nodes?")):
                 from urllib.parse import parse_qs, urlsplit
                 query=parse_qs(urlsplit(self.path).query)
