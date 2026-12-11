@@ -75,5 +75,31 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(sum(r["count"] for r in result["days"]),4)
             self.assertEqual(app.snapshot(path)["sectors"][0]["activity"],3)
 
+    def test_settings_and_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"settings.sqlite3"
+            app.init_db(path)
+            self.assertIsNone(app.load_settings(path))
+            options={"mode":"hex","theme":"paper","grouping":"cluster","rotation":0,"attraction":1.5,"clusterSize":1.2,"labels":False}
+            self.assertEqual(app.save_settings(options,path),options)
+            app.init_db(path)
+            self.assertEqual(app.load_settings(path),options)
+            with self.assertRaises(ValueError):
+                app.save_settings({"mode":"invalid"},path)
+            with self.assertRaises(ValueError):
+                app.save_settings({"rotation":True},path)
+            rid=app.add_record({"sector":"Память","title":"Старая запись","body":"УНИКАЛЬНЫЙ текст","cluster":"Папка"},path)
+            with app.database(path) as con:
+                con.executemany("INSERT INTO records(sector,title) VALUES (?,?)",[("Опыт","Другая запись") for _ in range(600)])
+            result=app.search_records("уникальный",path=path)
+            self.assertEqual(result["total"],1)
+            self.assertEqual(result["nodes"][0]["id"],rid)
+            self.assertEqual(app.search_records("пАПКА",path=path)["total"],1)
+            self.assertEqual(app.search_records("другая",50,path)["offset"],50)
+            self.assertEqual(len(app.search_records("другая",50,path)["nodes"]),50)
+            self.assertEqual(app.search_records("%",path=path)["total"],0)
+            with self.assertRaises(ValueError):
+                app.search_records("",path=path)
+
 if __name__ == "__main__":
     unittest.main()

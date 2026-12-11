@@ -1,5 +1,6 @@
 """Real Chromium smoke test. Run with playwright installed."""
 import json
+import struct
 import tempfile
 import threading
 from pathlib import Path
@@ -20,31 +21,73 @@ def main():
         try:
             with sync_playwright() as pw:
                 browser=pw.chromium.launch()
-                page=browser.new_page(viewport={"width":1280,"height":900})
+                page=browser.new_page(viewport={"width":1280,"height":900},accept_downloads=True)
                 errors=[]
                 page.on("pageerror",lambda e: errors.append(str(e)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
-                page.wait_for_function("document.querySelectorAll('.record-dot').length === 2")
+                page.wait_for_function("() => document.querySelectorAll('.record-dot').length === 2")
                 assert page.locator("aside").count()==0
                 assert page.locator("#coreButton text").count()==0
                 page.locator("#settingsButton").click()
-                for theme in ("imperial","cosmic","emerald","ruby","adaptive","lunar"):
+                for theme in ("imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper","lunar"):
                     page.locator("#theme").select_option(theme)
                     assert page.locator(".record-dot").count()==2
                 page.locator("#lowPower").check()
                 page.locator("#closeDesign").click()
+                for mode in ("circles","hex","force","plate","hud","rings"):
+                    page.locator("#atlasMode").select_option(mode)
+                    assert page.locator(".record-dot").count()==2, mode
+                    assert page.locator(".actual-link").count()==1, mode
+                    if mode=="hex":
+                        assert page.locator(".mode-outline").first.evaluate("(el)=>el.tagName.toLowerCase()")=="polygon"
+                page.locator("#collapseAll").click()
+                assert page.locator(".record-dot").count()==0
+                page.locator("#expandAll").click()
+                assert page.locator(".record-dot").count()==2
+                page.locator("#groupMode").select_option("sector")
+                page.locator("#groupMode").select_option("cluster")
+                page.locator("#atlasMode").select_option("hex")
+                page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hex')")
+                page.reload()
+                page.wait_for_function("() => document.querySelector('#atlasMode').value==='hex' && document.querySelectorAll('.record-dot').length===2")
+                page.locator("#atlasMode").select_option("rings")
+                with page.expect_download(timeout=20000) as dl:
+                    page.locator("#exportPNG").click()
+                png=Path(dl.value.path()).read_bytes()
+                assert png[:8]==b"\x89PNG\r\n\x1a\n"
+                assert struct.unpack(">II",png[16:24])==(2200,1800)
+                page.locator("#searchButton").click()
+                page.locator("#searchQuery").fill("test b")
+                page.locator("#searchForm button").click()
+                page.locator("#searchResults .search-row").filter(has_text="Test B").wait_for()
+                page.locator("#closeSearch").click()
                 page.locator("#historyButton").click()
-                page.wait_for_function("document.querySelectorAll('#historyPlot rect').length > 0")
+                page.wait_for_function("() => document.querySelectorAll('#historyPlot rect').length > 0")
                 page.locator("#closeHistory").click()
                 page.locator("#contemplate").click()
                 assert page.locator("body.contemplate").count()==1
                 page.keyboard.press("Escape")
                 assert page.locator("body.contemplate").count()==0
                 page.locator(f'[data-id="{a}"]').click(force=True)
-                page.wait_for_function("document.querySelector('#panel .detail')?.textContent.includes('Чтений: 1')")
+                page.wait_for_function("() => document.querySelector('#panel .detail')?.textContent.includes('Чтений: 1')")
                 page.locator("#close").click()
                 page.locator("#reset").click()
                 assert not errors, errors
+                # Fresh browser origin, no inherited localStorage: settings live in SQLite.
+                other=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+                other_thread=threading.Thread(target=other.serve_forever,daemon=True)
+                other_thread.start()
+                try:
+                    page.locator("#atlasMode").select_option("hud")
+                    page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hud')")
+                    fresh=browser.new_page()
+                    fresh.goto(f"http://127.0.0.1:{other.server_port}/")
+                    fresh.wait_for_function("() => document.querySelector('#atlasMode').value==='hud' && document.querySelectorAll('.record-dot').length===2")
+                    fresh.close()
+                finally:
+                    other.shutdown()
+                    other.server_close()
+                    other_thread.join(timeout=5)
                 browser.close()
         finally:
             server.shutdown()
