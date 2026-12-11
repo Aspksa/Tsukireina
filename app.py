@@ -75,6 +75,7 @@ def init_db(path=None):
         )""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_record ON atlas_events(record_id,id)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
         con.execute("CREATE TABLE IF NOT EXISTS atlas_camera (mode TEXT PRIMARY KEY, zoom REAL NOT NULL, x REAL NOT NULL, y REAL NOT NULL)")
         con.execute("""CREATE TABLE IF NOT EXISTS atlas_jobs (
@@ -220,7 +221,8 @@ def search_records(q,offset=0,path=None):
         args=(term,term,term,term,term)
         total=con.execute("SELECT COUNT(*) FROM records WHERE "+predicate,args).fetchone()[0]
         rows=[dict(r) for r in con.execute("SELECT "+NODE_FIELDS+" FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 50 OFFSET ?",(*args,offset))]
-    return {"nodes":rows,"total":total,"offset":offset}
+        match_ids=[r[0] for r in con.execute("SELECT id FROM records WHERE "+predicate+" ORDER BY id DESC LIMIT 5000",args)]
+    return {"nodes":rows,"total":total,"offset":offset,"match_ids":match_ids}
 
 CAMERA_MODES=("rings","circles","hex","force","plate","hud","command","neural")
 
@@ -412,6 +414,16 @@ def neighborhood(rid,depth=3,path=None):
         links=[e for e in links_for(con,ids) if e["source"] in seen and e["target"] in seen]
     return {"root":rid,"nodes":nodes,"links":links,"truncated":truncated}
 
+def project_history(rid,path=None):
+    rid=positive_id(rid)
+    with database(path) as con:
+        row=con.execute("SELECT id,title,cluster FROM records WHERE id=? AND sector='Проекты'",(rid,)).fetchone()
+        if row is None:
+            raise ValueError("Проект не найден")
+        events=[dict(r) for r in con.execute("SELECT kind,created,record_id FROM atlas_events WHERE record_id=? ORDER BY id DESC LIMIT 50",(rid,))]
+        count=con.execute("SELECT COUNT(*) FROM atlas_events WHERE record_id=? AND created>=datetime('now','-24 hours')",(rid,)).fetchone()[0]
+    return {"project":dict(row),"events":events,"activity_24h":count}
+
 def event_stream(after=0,path=None):
     if type(after) is not int or after<0:
         raise ValueError("Некорректный курсор")
@@ -445,6 +457,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/":
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.startswith("/api/project?"):
+                from urllib.parse import parse_qs,urlsplit
+                return self.send_data(200,project_history(int(parse_qs(urlsplit(self.path).query).get("id",["0"])[0])))
             if self.path.startswith(("/api/neighborhood?","/api/events?")):
                 from urllib.parse import parse_qs,urlsplit
                 q=parse_qs(urlsplit(self.path).query)
