@@ -104,7 +104,10 @@ def main():
                 page.wait_for_function("() => fetch('/api/camera').then(r=>r.json()).then(r=>Math.abs((r.camera.rings?.zoom||0)-1.2)<0.00001)")
                 page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='rings')")
                 page.reload()
-                page.wait_for_function("() => document.querySelector('#atlasMode').value === 'rings' && Math.abs(document.querySelector('#scene').transform.baseVal.getItem(2).matrix.a-1.2)<0.00001")
+                page.wait_for_function("() => document.querySelector('#map').dataset.cameraReady === 'true'")
+                restored=page.evaluate("() => ({mode:document.querySelector('#atlasMode').value, transform:document.querySelector('#scene').getAttribute('transform'), zoom:document.querySelector('#scene').transform.baseVal.getItem(2).matrix.a})")
+                print("Restored camera:", restored, "DB:", app.load_camera())
+                assert restored["mode"]=="rings" and abs(restored["zoom"]-1.2)<0.00001, restored
                 menu()
                 assert not errors, errors
                 # Fresh browser origin, no inherited localStorage: settings live in SQLite.
