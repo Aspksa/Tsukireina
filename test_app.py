@@ -59,5 +59,21 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(len(app.node_page("Память",offset=2000,path=path)["nodes"]),1000)
             self.assertEqual(len(app.node_page("Память",offset=3000,path=path)["nodes"]),0)
 
+    def test_activity_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"history.sqlite3"
+            app.init_db(path)
+            a=app.add_record({"sector":"Память","title":"A"},path)
+            b=app.add_record({"sector":"Знания","title":"B"},path)
+            app.read_record(a,path)
+            app.link_records(a,b,path)
+            app.link_records(a,b,path)
+            app.init_db(path)
+            result=app.history(path)
+            self.assertEqual(len(result["recent"]),4)
+            self.assertEqual(result["activity"]["Память"],3)
+            self.assertEqual(sum(r["count"] for r in result["days"]),4)
+            self.assertEqual(app.snapshot(path)["sectors"][0]["activity"],3)
+
 if __name__ == "__main__":
     unittest.main()
