@@ -56,6 +56,30 @@ def init_db(path=None):
             PRIMARY KEY(source,target), CHECK(source < target)
         )""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_link_target ON record_links(target)")
+        con.execute("""CREATE TABLE IF NOT EXISTS atlas_events (
+            id INTEGER PRIMARY KEY, sector TEXT NOT NULL, kind TEXT NOT NULL,
+            record_id INTEGER, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_created ON atlas_events(created)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_atlas_events_sector ON atlas_events(sector,created)")
+
+def event(con, sector, kind, rid):
+    con.execute("INSERT INTO atlas_events(sector,kind,record_id) VALUES(?,?,?)",(sector,kind,rid))
+
+def history(path=None):
+    with database(path) as con:
+        days = [dict(r) for r in con.execute("""
+            SELECT date(created) AS day,kind,COUNT(*) AS count FROM atlas_events
+            WHERE created >= datetime('now','-29 days','start of day')
+            GROUP BY day,kind ORDER BY day
+        """)]
+        recent = [dict(r) for r in con.execute(
+            "SELECT sector,kind,record_id,created FROM atlas_events ORDER BY id DESC LIMIT 50")]
+        active = dict(con.execute("""
+            SELECT sector,COUNT(*) FROM atlas_events WHERE created >= datetime('now','-24 hours') GROUP BY sector
+        """))
+    return {"days":days,"recent":recent,"activity":active}
+
 
 NODE_FIELDS = "id,sector,title,cluster,created,last_read,read_count"
 DEFAULT_CLUSTER = "Общее"
@@ -100,7 +124,8 @@ def snapshot(path=None):
             if r["sector"] in clusters:
                 clusters[r["sector"]].append({"name":r["cluster"],"count":r["count"]})
         links = links_for(con,[r["id"] for r in rows])
-    return {"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s]} for s in SECTORS],
+        active = dict(con.execute("SELECT sector,COUNT(*) FROM atlas_events WHERE created >= datetime('now','-24 hours') GROUP BY sector"))
+    return {"database": True, "sectors": [{"name": s, "count": counts.get(s, 0), "clusters":clusters[s], "activity":active.get(s,0)} for s in SECTORS],
             "nodes": rows, "links":links, "total": sum(counts.values()), "uptime": int(time.time()-STARTED)}
 
 def node_page(sector, cluster=None, offset=0, path=None):
@@ -120,7 +145,9 @@ def link_records(source, target, path=None):
     with database(path) as con:
         if con.execute("SELECT COUNT(*) FROM records WHERE id IN (?,?)",(a,b)).fetchone()[0]!=2:
             raise ValueError("Одна из записей не найдена")
-        con.execute("INSERT OR IGNORE INTO record_links(source,target) VALUES(?,?)",(a,b))
+        if con.execute("INSERT OR IGNORE INTO record_links(source,target) VALUES(?,?)",(a,b)).rowcount:
+            sector=con.execute("SELECT sector FROM records WHERE id=?",(source,)).fetchone()[0]
+            event(con,sector,"link",source)
     return {"source":a,"target":b}
 
 def read_record(rid,path=None):
@@ -129,6 +156,7 @@ def read_record(rid,path=None):
         if not con.execute("UPDATE records SET read_count=read_count+1,last_read=CURRENT_TIMESTAMP WHERE id=?",(rid,)).rowcount:
             raise ValueError("Запись не найдена")
         record=dict(con.execute("SELECT * FROM records WHERE id=?",(rid,)).fetchone())
+        event(con,record["sector"],"read",rid)
         record["related"]=[r[0] for r in con.execute(
             "SELECT CASE WHEN source=? THEN target ELSE source END FROM record_links WHERE source=? OR target=? ORDER BY 1 LIMIT 200",(rid,rid,rid))]
         return record
@@ -146,8 +174,10 @@ def add_record(payload, path=None):
     if not isinstance(body, str) or len(body)>20000:
         raise ValueError("Текст не должен превышать 20 000 символов")
     with database(path) as con:
-        return con.execute("INSERT INTO records(sector,title,body,cluster) VALUES(?,?,?,?)",
-                           (sector,title.strip(),body,cluster.strip())).lastrowid
+        rid=con.execute("INSERT INTO records(sector,title,body,cluster) VALUES(?,?,?,?)",
+                        (sector,title.strip(),body,cluster.strip())).lastrowid
+        event(con,sector,"create",rid)
+        return rid
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -174,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/":
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/api/history":
+                return self.send_data(200,history())
             if self.path == "/api/status":
                 return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, **snapshot()})
             if self.path.startswith(("/api/records?","/api/nodes?")):
