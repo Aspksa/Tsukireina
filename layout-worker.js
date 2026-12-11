@@ -1,0 +1,3 @@
+// Collision detection in a spatial hash, shared with the main-thread fallback.
+function pick(rects){const cells=new Map(),keep=[];for(const r of rects){const x0=Math.floor(r.l/64),x1=Math.floor(r.r/64),y0=Math.floor(r.t/32),y1=Math.floor(r.b/32);let hit=false;for(let x=x0;x<=x1&&!hit;x++)for(let y=y0;y<=y1&&!hit;y++)for(const p of cells.get(x+":"+y)||[])if(r.l<p.r&&r.r>p.l&&r.t<p.b&&r.b>p.t){hit=true;break}if(hit)continue;keep.push(r.id);for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const key=x+":"+y;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(r)}}return keep}
+self.onmessage=e=>{const {seq,rects}=e.data;self.postMessage({seq,keep:pick(rects)})};
