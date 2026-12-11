@@ -139,7 +139,7 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(app.load_camera(path)["rings"],{"zoom":3.25,"x":12.5,"y":-80})
             self.assertEqual(app.load_camera(path)["hex"]["zoom"],2)
             with self.assertRaises(ValueError):
-                app.save_camera({"mode":"rings","zoom":11,"x":0,"y":0},path)
+                app.save_camera({"mode":"rings","zoom":21,"x":0,"y":0},path)
             with app.database(path) as con:
                 con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",
                     [("Память",f"Record {i}","Bulk") for i in range(10000)])
@@ -194,6 +194,40 @@ class DatabaseTests(unittest.TestCase):
             project=app.add_record({"sector":"Проекты","title":"Проект"},path)
             app.read_record(project,path)
             self.assertEqual(app.project_history(project,path)["activity_24h"],2)
+
+    def test_ultra_cache_and_100000(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"ultra.sqlite3"
+            app.init_db(path)
+            with app.database(path) as con:
+                self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0],"wal")
+                con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",
+                    [(app.SECTORS[i%10],f"Ultra {i}","Bulk") for i in range(100000)])
+            start=time.perf_counter()
+            first=app.cached_status(path=path)
+            cold=time.perf_counter()-start
+            self.assertEqual(first["total"],100000)
+            self.assertLessEqual(len(first["nodes"]),5000)
+            start=time.perf_counter()
+            for _ in range(100):
+                self.assertTrue(app.cached_status(first["revision"],path)["unchanged"])
+            warm=time.perf_counter()-start
+            start=time.perf_counter()
+            for _ in range(10):
+                app.snapshot(path)
+            full=time.perf_counter()-start
+            print(f"100k: cold snapshot={cold:.4f}s, unchanged poll avg={warm/100:.6f}s, uncached snapshot avg={full/10:.4f}s")
+            self.assertEqual(app.search_records("Ultra 99999",path=path)["total"],1)
+            app.save_camera({"mode":"rings","zoom":20,"x":55,"y":-99},path)
+            self.assertEqual(app.load_camera(path)["rings"]["zoom"],20)
+            updated=app.cached_status(first["revision"],path)
+            self.assertFalse(updated.get("unchanged",False))
+            self.assertEqual(updated["camera"]["rings"]["zoom"],20)
+            app.save_settings({"quality":"ultra","exportSize":"8k"},path)
+            self.assertEqual(app.load_settings(path)["quality"],"ultra")
+            app.add_record({"sector":"Память","title":"New"},path)
+            self.assertEqual(app.cached_status(path=path)["total"],100001)
 
 if __name__ == "__main__":
     unittest.main()
