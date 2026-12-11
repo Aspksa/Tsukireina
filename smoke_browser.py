@@ -42,7 +42,7 @@ def main():
                         page.locator("#menuToggle").click()
                 menu()
                 page.locator("#settingsButton").click()
-                assert page.locator(".palette-sample").count()>=11
+                assert page.locator(".palette-sample").count()==12
                 for theme in ("imperial","cosmic","emerald","ruby","adaptive","metal","rubric","ocean","neon","burgundy","paper","lunar"):
                     page.locator("#theme").select_option(theme)
                     assert page.locator(".record-dot").count()==2
@@ -80,7 +80,10 @@ def main():
                 page.locator("#searchQuery").fill("test b")
                 page.locator("#searchForm button").click()
                 page.locator("#searchResults .search-row").filter(has_text="Test B").wait_for()
-                page.locator("#closeSearch").click()
+                page.locator("#searchResults .find-node").click()
+                page.wait_for_function("() => document.querySelectorAll(\u0027.record-dot.related\u0027).length > 0")
+                menu()
+                page.locator("#reset").click()
                 menu()
                 page.locator("#historyButton").click()
                 page.wait_for_function("() => document.querySelectorAll('#historyPlot rect').length > 0")
@@ -95,6 +98,11 @@ def main():
                 page.locator("#close").click()
                 menu()
                 page.locator("#reset").click()
+                page.locator("#plus").click()
+                page.wait_for_function("() => fetch(\u0027/api/camera\u0027).then(r=>r.json()).then(r=>r.camera.rings?.zoom>1)")
+                page.reload()
+                page.wait_for_function("() => document.querySelector(\u0027#scene\u0027).getAttribute(\u0027transform\u0027).includes(\u0027scale(1.2)\u0027)")
+                menu()
                 assert not errors, errors
                 # Fresh browser origin, no inherited localStorage: settings live in SQLite.
                 other=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
@@ -111,6 +119,23 @@ def main():
                     other.shutdown()
                     other.server_close()
                     other_thread.join(timeout=5)
+                # Real browser load and focus with 10,000 rows, no fake nodes.
+                import time
+                with app.database() as con:
+                    con.executemany("INSERT INTO records(sector,title,cluster) VALUES(?,?,?)",[(app.SECTORS[i%10],f"Bulk {i}","Bulk") for i in range(10000)])
+                start=time.perf_counter()
+                page.reload()
+                page.wait_for_function("() => document.querySelector(\u0027#headerTotal\u0027).textContent.includes(\u002710002\u0027)")
+                menu()
+                page.locator("#atlasMode").select_option("rings")
+                page.locator("#reset").click()
+                page.locator(\u0027.sector[data-sector="Память"] .sector-label\u0027).click(force=True)
+                page.wait_for_function("() => document.querySelector(\u0027#nodePage\u0027).textContent.includes(\u00271000\u0027)")
+                page.wait_for_function("() => document.querySelectorAll(\u0027.sector[data-sector=\"Память\"] .record-dot\u0027).length===1000")
+                elapsed=time.perf_counter()-start
+                print(f"Chromium 10k rows overview+focus: {elapsed:.3f}s")
+                assert elapsed<30, elapsed
+                assert not errors, errors
                 browser.close()
         finally:
             server.shutdown()
