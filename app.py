@@ -1,4 +1,5 @@
 """Tsukireina local atlas, Python 3.10+, no third-party dependencies."""
+import cloud_chat
 import contextlib
 import json
 import gzip
@@ -36,10 +37,13 @@ def database(path=None):
     finally:
         con.close()
 
+CHAT = cloud_chat.CloudChat(database, DATA)
+
 def init_db(path=None):
     with database(path) as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.execute("BEGIN IMMEDIATE")
+        cloud_chat.init_chat(con)
         con.execute("""CREATE TABLE IF NOT EXISTS records (
             id INTEGER PRIMARY KEY, sector TEXT NOT NULL, title TEXT NOT NULL,
             body TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -509,6 +513,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.send_data(403, {"error":"Forbidden host"})
         try:
+            if self.path in ("/chat.js", "/chat.css"):
+                mime = "text/javascript" if self.path.endswith(".js") else "text/css"
+                return self.send_data(200, (ROOT/self.path[1:]).read_bytes(), mime+"; charset=utf-8")
             if self.path == "/living-atlas.js":
                 return self.send_data(200, (ROOT/"living-atlas.js").read_bytes(), "text/javascript; charset=utf-8")
             if self.path == "/atlas-view.js":
@@ -561,13 +568,43 @@ class Handler(BaseHTTPRequestHandler):
             logging.exception("GET failed")
             self.send_data(503, {"error":"Ошибка базы данных"})
 
+    def handle_chat(self, payload):
+        if self.path != "/api/chat/send":
+            try:
+                result = CHAT.action(self.path.rsplit("/", 1)[1], payload)
+            except cloud_chat.ChatError as exc:
+                return self.send_data(400, {"error": str(exc)})
+            except Exception:
+                return self.send_data(503, {"error": "Ошибка локального хранилища чата."})
+            return self.send_data(200, result)
+
+        self.send_response(200)
+        self.send_header("Content-Type","application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def emit(event):
+            self.wfile.write((json.dumps(event,ensure_ascii=False)+"\n").encode())
+            self.wfile.flush()
+
+        try:
+            CHAT.send(payload, emit)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except cloud_chat.ChatError as exc:
+            emit({"error":str(exc)})
+        except Exception:
+            emit({"error":"Не удалось получить или сохранить ответ."})
+
     def do_POST(self):
         origin = "http://127.0.0.1:" + str(self.server.server_port)
         if (not self.valid_host() or self.headers.get("Origin") != origin or
             not secrets.compare_digest(self.headers.get("X-Local-Token",""), TOKEN)):
             return self.send_data(403, {"error":"Forbidden"})
         try:
-            if self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs","/api/camera","/api/pin","/api/sectors"):
+            if self.path not in cloud_chat.ROUTES and self.path not in ("/api/records","/api/read","/api/links","/api/settings","/api/jobs","/api/camera","/api/pin","/api/sectors"):
                 return self.send_data(404, {"error":"Не найдено"})
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 100000:
@@ -575,6 +612,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("Ожидается объект JSON")
+            if self.path in cloud_chat.ROUTES:
+                return self.handle_chat(payload)
             if self.path == "/api/pin":
                 return self.send_data(200,pin_record(payload))
             if self.path == "/api/sectors":

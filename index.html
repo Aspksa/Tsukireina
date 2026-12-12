@@ -164,9 +164,9 @@ body.ocean #rotors{opacity:.42}
 #map.overview[data-mode="hex"] .membership:not(.lit){opacity:.045}
 #map.overview[data-mode="hex"] .sector-label{letter-spacing:.35px}
 #map .active-outline{pointer-events:none}
-</style></head><body>
-<header><div><strong>TSUKIREINA</strong><small>ЛУННАЯ ИМПЕРАТРИЦА · АТЛАС</small></div><div class="telemetry"><span id="headerTotal">— ЗАПИСЕЙ</span><span id="live" class="live" role="status">● ПОДКЛЮЧЕНИЕ</span></div></header>
-<main><section class="atlas"><svg id="map" viewBox="0 0 1100 900" role="group" aria-label="Радиальный атлас Tsukireina"><defs><filter id="glow"><feGaussianBlur stdDeviation="2.3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="coreFill"><stop stop-color="#10242c"/><stop offset="1" stop-color="#09141e"/></radialGradient><radialGradient id="livingSphere" cx="36%" cy="28%"><stop stop-color="var(--health)" stop-opacity=".24"/><stop offset=".55" stop-color="var(--bg1)" stop-opacity=".85"/><stop offset="1" stop-color="var(--bg3)"/></radialGradient></defs>
+</style><link rel="stylesheet" href="/chat.css"><script defer src="/chat.js"></script></head><body>
+<header><div><strong>TSUKIREINA</strong><small>ЛУННАЯ ИМПЕРАТРИЦА · АТЛАС</small></div><div class="telemetry"><span id="headerTotal">— ЗАПИСЕЙ</span><span id="live" class="live" role="status">● ПОДКЛЮЧЕНИЕ</span><button id="chatOpen" aria-controls="chatPane" aria-expanded="true" title="Чат с Искоркой"><svg viewBox="0 0 24 24"><path d="M4 5h16v12H9l-5 4Z"/></svg>Чат</button></div></header>
+<div id="workspace"><main><section class="atlas"><svg id="map" viewBox="0 0 1100 900" role="group" aria-label="Радиальный атлас Tsukireina"><defs><filter id="glow"><feGaussianBlur stdDeviation="2.3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="coreFill"><stop stop-color="#10242c"/><stop offset="1" stop-color="#09141e"/></radialGradient><radialGradient id="livingSphere" cx="36%" cy="28%"><stop stop-color="var(--health)" stop-opacity=".24"/><stop offset=".55" stop-color="var(--bg1)" stop-opacity=".85"/><stop offset="1" stop-color="var(--bg3)"/></radialGradient></defs>
 <g id="scene"><g id="depth" aria-hidden="true" pointer-events="none"></g><g id="rings" aria-hidden="true"></g><g id="rotors" aria-hidden="true"></g><g id="links" aria-hidden="true"></g><g id="sectors"></g><g id="satellites"></g><g id="effects" aria-hidden="true" pointer-events="none"></g>
 <g class="core-button" id="coreButton" role="button" tabindex="0" aria-label="Проверить состояние системы"><circle cx="550" cy="450" r="66" class="core-shell"/><circle cx="550" cy="450" r="30" class="core-disk"/><circle cx="550" cy="450" r="34" class="core-health"/><ellipse cx="550" cy="450" rx="9" ry="7" transform="rotate(42 550 450)" class="core-weave"/><ellipse cx="550" cy="450" rx="8.5" ry="6.5" transform="rotate(-42 550 450)" class="core-weave"/><ellipse cx="550" cy="450" rx="6.5" ry="8.5" transform="rotate(22 550 450)" class="core-weave"/></g></g></svg></section>
 <button id="menuToggle" type="button" aria-label="Открыть меню атласа" aria-controls="atlasBar" aria-expanded="false" title="Меню атласа"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2h2l.6 2.5 2 .9 2.2-1.3 2 2-1.3 2.2.9 2L23 11v2l-2.6.7-.9 2 1.3 2.2-2 2-2.2-1.3-2 .9L14 22h-4l-.6-2.5-2-.9-2.2 1.3-2-2 1.3-2.2-.9-2L1 13v-2l2.6-.7.9-2-1.3-2.2 2-2 2.2 1.3 2-.9L10 2z"/><circle cx="12" cy="12" r="3.1"/></svg></button><div id="atlasBar" hidden role="toolbar" aria-label="Управление атласом"><div class="atlas-selects"><select id="atlasMode" aria-label="Геометрия атласа"><option value="rings">Кольца · Anéis</option><option value="circles">Круги · Círculo</option><option value="hex">Соты · Hex</option><option value="force">Граф · Força</option><option value="plate">Карта · Placa</option><option value="hud">HUD</option><option value="command">Командный центр</option><option value="neural">Neural · граф</option></select><select id="groupMode" aria-label="Группировка"><option value="sector">Разделы</option><option value="cluster">Папки / кластеры</option></select></div><div class="atlas-actions"><button id="neuralButton" title="Граф и фильтры" aria-label="Граф и фильтры">⌘</button><button id="navBack" title="Назад" aria-label="Назад">←</button><button id="navNext" title="Вперёд" aria-label="Вперёд">→</button><button id="expandAll" title="Раскрыть все">⊞</button><button id="collapseAll" title="Свернуть все">⊟</button><button id="searchButton" title="Поиск" aria-label="Поиск">⌕</button><button id="exportPNG" title="Экспорт PNG">PNG</button><button id="opsButton" title="Задачи и уведомления" aria-label="Задачи и уведомления">◎ <span id="opsBadge">0</span></button></div><div class="controls"><button id="minus" aria-label="Уменьшить">−</button><button id="reset" aria-label="Вернуть в центр">⌾</button><button id="plus" aria-label="Увеличить">+</button><button id="historyButton" aria-label="История активности" title="История активности">◷</button><button id="settingsButton" aria-label="Настройки дизайна" title="Настройки дизайна">⚙</button><button id="contemplate" aria-label="Режим созерцания" title="Режим созерцания">◇</button><button id="fullscreen" aria-label="Полноэкранный режим">⛶</button></div></div><div id="neuralLive" hidden role="status"></div><div id="notice" role="status" hidden></div><div id="tooltip" hidden></div><div id="focusbar" hidden><button id="overview">← Весь атлас</button><span id="focusName"></span><select id="clusterSelect" aria-label="Вложенный кластер"></select><button id="prevNodes" aria-label="Предыдущая страница точек">‹</button><span id="nodePage"></span><button id="nextNodes" aria-label="Следующая страница точек">›</button><button id="openRecords">Записи / +</button></div>
@@ -175,6 +175,79 @@ body.ocean #rotors{opacity:.42}
 <dl><dt>Записей</dt><dd id="cardRecords"></dd><dt>Папок</dt><dd id="cardFolders"></dd>
 <dt>Действий за 24 ч</dt><dd id="cardActivity"></dd><dt>Связей на карте</dt><dd id="cardLinks"></dd></dl>
 </div><footer><div class="legend"><b>●</b> Запись SQLite · <span>○</span> Раздел<br>Тусклая сетка — структура · линии — связи</div></footer><button id="exitView" hidden aria-label="Выйти из созерцания">Esc · выход</button></main>
+<section id="chatPane" aria-label="Чат с Искоркой">
+  <div class="chatTop">
+    <svg class="moonMark" viewBox="0 0 48 48" aria-hidden="true">
+      <defs><linearGradient id="moonInk" x2="1" y2="1"><stop stop-color="#f8ffff"/><stop offset=".52" stop-color="#6ce8da"/><stop offset="1" stop-color="#8384ff"/></linearGradient></defs>
+      <circle cx="24" cy="24" r="23" fill="#081a2b" stroke="#326275"/>
+      <path d="M25 8A16 16 0 1 0 40 27A14 14 0 1 1 25 8" fill="url(#moonInk)"/>
+      <path d="M30 10Q30 19 39 19Q30 19 30 28Q30 19 21 19Q30 19 30 10M19 22Q19 27 24 27Q19 27 19 32Q19 27 14 27Q19 27 19 22" fill="#cbfffa"/>
+      <ellipse cx="24" cy="26" rx="21" ry="6" transform="rotate(-27 24 26)" stroke="#77bbb9" stroke-width=".75" fill="none"/>
+    </svg>
+    <div class="chatIdentity"><strong>Искорка</strong><button id="chatModel" title="Настройки Cloud.ru">Cloud.ru</button></div>
+    <button class="chatIcon" id="chatNew" title="Новый чат" aria-label="Новый чат"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="chatIcon" id="chatHistory" title="История диалогов" aria-label="История диалогов"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg></button>
+    <button class="chatIcon" id="chatSetup" title="Настройки Cloud.ru" aria-label="Настройки Cloud.ru"><svg viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button>
+    <button class="chatIcon" id="chatClose" title="Свернуть чат" aria-label="Свернуть чат"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+  <div id="chatScroll">
+    <div id="chatWelcome">
+      <svg viewBox="0 0 220 132" class="constellation" aria-hidden="true">
+        <defs>
+          <radialGradient id="sky"><stop stop-color="#42d4d0" stop-opacity=".25"/><stop offset="1" stop-color="#12375c" stop-opacity="0"/></radialGradient>
+          <radialGradient id="spark" cx=".28" cy=".2" r=".85"><stop stop-color="#fff"/><stop offset=".18" stop-color="#b0ffff"/><stop offset=".48" stop-color="#30cfc4"/><stop offset="1" stop-color="#103361"/></radialGradient>
+        </defs>
+        <ellipse cx="110" cy="66" rx="110" ry="66" fill="url(#sky)"/>
+        <g fill="none" stroke="currentColor" stroke-width=".85">
+          <circle cx="110" cy="66" r="32" opacity=".5"/><circle cx="110" cy="66" r="47" stroke-dasharray="1 5"/>
+          <ellipse cx="110" cy="66" rx="85" ry="22" transform="rotate(-20 110 66)" opacity=".75"/>
+          <ellipse cx="110" cy="66" rx="70" ry="20" transform="rotate(32 110 66)" opacity=".42"/>
+          <path d="M25 45h10m-5-5v10M166 90h12m-6-6v12M137 15h6m-3-3v6"/>
+        </g>
+        <g fill="url(#spark)"><circle cx="110" cy="66" r="19"/><circle cx="176" cy="30" r="5"/><circle cx="47" cy="100" r="3.5"/></g>
+        <g fill="currentColor"><circle cx="63" cy="26" r="2"/><circle cx="70" cy="103" r="1.5"/><circle cx="188" cy="68" r="1.5"/><circle cx="146" cy="98" r="2"/></g>
+      </svg>
+      <h2 id="chatHeading">Чем могу помочь?</h2>
+      <p id="chatIntro">Подключите Cloud.ru, чтобы начать диалог с Искоркой.</p>
+      <button id="chatConnect" class="chatPrimary">Подключить Cloud.ru</button>
+      <div id="chatIdeas" hidden><button>Помоги составить план на день</button><button>Предложи идеи для поста ВК</button></div>
+    </div>
+    <button id="chatEarlier" hidden>Показать предыдущие сообщения</button>
+    <div id="chatMessages" role="log" aria-label="Сообщения"></div>
+  </div>
+  <div class="chatFoot">
+    <div id="chatStatus" role="status"></div>
+    <form id="chatForm">
+      <textarea id="chatInput" aria-label="Сообщение Искорке" placeholder="Написать Искорке…" maxlength="12000" rows="1"></textarea>
+      <button id="chatSend" type="submit" class="chatIcon" aria-label="Отправить" title="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+      <button id="chatStop" type="button" class="chatIcon" hidden title="Остановить ответ" aria-label="Остановить ответ"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
+    </form>
+    <small>История на этом устройстве · Запросы по тарифу Cloud.ru</small>
+  </div>
+</section>
+</div>
+<dialog id="cloudDialog" aria-labelledby="cloudTitle">
+  <div class="dialog-head"><h2 id="cloudTitle">Cloud.ru · Foundation Models</h2><button class="close" id="cloudClose" aria-label="Закрыть настройки">×</button></div>
+  <form id="cloudForm" autocomplete="off">
+    <label for="cloudKey">API-ключ · Key Secret</label>
+    <input id="cloudKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ Cloud.ru">
+    <div class="cloudRow"><button type="button" id="cloudCheck">Проверить ключ и загрузить модели</button></div>
+    <label for="cloudModel">Текстовая модель</label>
+    <input id="cloudModel" required maxlength="240" spellcheck="false" placeholder="Выберите из списка или введите ID" list="cloudOptions">
+    <datalist id="cloudOptions"></datalist>
+    <select id="cloudModels" hidden aria-label="Доступные модели"></select>
+    <label id="rememberLabel"><input type="checkbox" id="cloudRemember"> Запомнить для моей учётной записи Windows</label>
+    <p id="cloudStorage"></p>
+    <p>Проверка запрашивает список моделей. При отправке Cloud.ru получит сообщение и до 10 последних пар реплик этого чата. Запросы могут быть платными. Данные атласа автоматически не передаются.</p>
+    <div id="cloudFeedback" role="status"></div>
+    <div class="cloudRow"><button type="button" id="cloudRemove">Удалить ключ</button><button type="submit" id="cloudSave" class="chatPrimary">Сохранить</button></div>
+  </form>
+</dialog>
+<dialog id="threadsDialog" aria-labelledby="threadsTitle">
+  <div class="dialog-head"><h2 id="threadsTitle">Диалоги с Искоркой</h2><button class="close" id="threadsClose" aria-label="Закрыть историю">×</button></div>
+  <div id="threadList"></div>
+</dialog>
+
 <dialog id="panel" aria-labelledby="heading"><div class="dialog-head"><h2 id="heading">Память</h2><button class="close" id="close" aria-label="Закрыть">×</button></div><p>Записи выбранного раздела · локальная SQLite</p><div class="stats"><span>В разделе: <b id="count">—</b></span><span>Всего: <b id="total">—</b></span></div><form id="form"><input id="cluster" placeholder="Кластер (например, Python)" maxlength="80" aria-label="Кластер"><input id="title" placeholder="Название записи" maxlength="200" required aria-label="Название"><textarea id="body" placeholder="Содержание" maxlength="20000" aria-label="Содержание"></textarea><button id="save" type="submit" disabled>+ Добавить запись</button></form><div id="message" role="status"></div><div class="paging"><button id="prevRecords">‹</button><span id="recordPage"></span><button id="nextRecords">›</button></div><div id="records"></div></dialog>
 <dialog id="designDialog" aria-labelledby="designTitle"><div class="dialog-head"><h2 id="designTitle">Геометрия</h2><button class="close" id="closeDesign" aria-label="Закрыть">×</button></div>
 <div class="settings-row"><label for="theme">Цветовая тема</label><select id="theme"><option value="lunar">Лунная</option><option value="imperial">Императорская</option><option value="cosmic">Космическая</option><option value="emerald">Изумрудная</option><option value="ruby">Рубиновая</option><option value="adaptive">Адаптивная</option><option value="metal">Металлическая</option><option value="rubric">Rubric</option><option value="ocean">Океан</option><option value="neon">Неоновая</option><option value="burgundy">Бордовая</option><option value="paper">Бумага</option></select></div>
@@ -429,7 +502,7 @@ function focusSector(name,c=null){pushNavigation();if(prefs.mode==="neural")loca
 function overview(){pushNavigation();localData=null;focused=null;cluster=null;focusPage=null;focusEpoch++;focusBusy=false;nodeOffset=0;lastInput=Date.now();clearHighlight();cancelCamera();zoom=1;panX=panY=0;cameraDirty=true;lodLevel=1;render();rememberCamera(currentCamera(),true)}
 $("overview").onclick=overview;$("clusterSelect").onchange=()=>{cluster=$("clusterSelect").value||null;nodeOffset=0;focusPage=null;clearHighlight();render();loadFocus()};$("prevNodes").onclick=()=>{nodeOffset=Math.max(0,nodeOffset-1000);loadFocus()};$("nextNodes").onclick=()=>{nodeOffset+=1000;loadFocus()};$("openRecords").onclick=()=>openList();
 function health(ok){$("live").textContent=ok?"● ПОДКЛЮЧЕНО":"● ОШИБКА СВЯЗИ";$("live").classList.toggle("offline",!ok);$("coreButton").style.setProperty("--health",ok?themeAccent:"#ed7989")}
-async function refresh(){if(refreshBusy)return;refreshBusy=true;try{const next=await api("/api/status"+(state?.revision?"?since="+encodeURIComponent(state.revision):""));if(next.unchanged&&state){if(settingsDirty&&!savingDesign)persistPrefs();const jobs=JSON.stringify(state.jobs.map(jobState));if(jobs!==lastJobStates){lastJobStates=jobs;updateOps()}return}state=next;names.splice(0,names.length,...next.sectors.map(s=>s.name));restorePrefs();restoreCamera();applyTheme();health(!!state.database);lastJobStates=JSON.stringify(state.jobs.map(jobState));const sig=JSON.stringify({total:state.total,sectors:state.sectors,nodes:state.nodes,links:state.links,jobs:state.jobs,notices:state.notices,pins:state.pins});if(sig!==signature){signature=sig;const structure=graphStructure(state);if(structure===structuralSignature&&!focused&&!localData){patchRecords(state.nodes);updateOps();applyGraphFilters()}else{structuralSignature=structure;render();if(focused&&!focusBusy)await loadFocus()}}}catch(e){if(state!==null){state=null;signature=null;structuralSignature=null;focusPage=null;focusEpoch++;focusBusy=false;render()}health(false)}finally{refreshBusy=false;$("save").disabled=!state||busy}}
+async function refresh(){if(refreshBusy)return;refreshBusy=true;try{const next=await api("/api/status"+(state?.revision?"?since="+encodeURIComponent(state.revision):""));if(next.unchanged&&state){if(settingsDirty&&!savingDesign)persistPrefs();const jobs=JSON.stringify(state.jobs.map(jobState));if(jobs!==lastJobStates){lastJobStates=jobs;updateOps()}return}state=next;document.dispatchEvent(new Event("atlas-ready"));names.splice(0,names.length,...next.sectors.map(s=>s.name));restorePrefs();restoreCamera();applyTheme();health(!!state.database);lastJobStates=JSON.stringify(state.jobs.map(jobState));const sig=JSON.stringify({total:state.total,sectors:state.sectors,nodes:state.nodes,links:state.links,jobs:state.jobs,notices:state.notices,pins:state.pins});if(sig!==signature){signature=sig;const structure=graphStructure(state);if(structure===structuralSignature&&!focused&&!localData){patchRecords(state.nodes);updateOps();applyGraphFilters()}else{structuralSignature=structure;render();if(focused&&!focusBusy)await loadFocus()}}}catch(e){if(state!==null){state=null;signature=null;structuralSignature=null;focusPage=null;focusEpoch++;focusBusy=false;render()}health(false)}finally{refreshBusy=false;$("save").disabled=!state||busy}}
 function notify(text){clearTimeout(noticeTimer);$("notice").textContent=text;$("notice").hidden=false;noticeTimer=setTimeout(()=>$("notice").hidden=true,3500)}
 interactive($("coreButton"),async()=>{if(prefs.mode==="command"){switchMode("rings");return}await refresh();notify(state?"SQLite подключена":"Сервер недоступен. Запустите START.bat.")});
 function showPanel(){if(!$("panel").open)$("panel").showModal();$("heading").textContent=selected+(cluster?" / "+cluster:"");$("cluster").value=cluster||"";$("message").textContent="";$("count").textContent=scopeCount();$("total").textContent=state?.total??"—"}

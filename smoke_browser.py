@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 import app
+from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 def check_viewport(page, first_id):
@@ -135,9 +136,80 @@ def check_living_atlas(page):
     assert app.snapshot()["total"]==100804
 
 
+def check_chat(page):
+    """Use only the temporary database and an offline Cloud.ru stand-in."""
+    requests = []
+    def fake_cloud(key, payload=None, generation=None):
+        if key != "test-only":
+            raise app.cloud_chat.ChatError("Cloud.ru (401). Ключ отклонён.")
+        if not payload:
+            yield ["test/a","test/b"]
+            return
+        requests.append(payload)
+        yield "Ответ "
+        if payload["messages"][-1]["content"] == "Стоп":
+            generation.stopped.wait(5)
+            generation.check()
+        yield "Искорки <b>текст</b>"
+
+    with patch.object(app.cloud_chat, "cloud_request", fake_cloud):
+        page.reload()
+        page.wait_for_function("() => document.querySelector('#chatModel').textContent.includes('Настроить')")
+        pane = page.locator("#chatPane")
+        assert pane.is_visible()
+        assert pane.bounding_box()["x"] >= page.locator("main").bounding_box()["width"]-1
+        page.click("#chatConnect")
+        page.fill("#cloudKey","wrong")
+        page.click("#cloudCheck")
+        page.wait_for_selector("#cloudFeedback:has-text('401')")
+        page.fill("#cloudKey","test-only")
+        page.click("#cloudCheck")
+        page.select_option("#cloudModels","test/b")
+        page.click("#cloudSave")
+        page.wait_for_selector("#chatModel.ready")
+        assert not page.input_value("#cloudKey")
+        assert not requests
+        page.fill("#chatInput","Привет")
+        page.press("#chatInput","Enter")
+        page.wait_for_selector("#chatStop",state="hidden")
+        page.wait_for_selector(".answer:has-text('Искорки')")
+        assert not page.locator(".answer b").count()
+        assert requests[0]["model"]=="test/b"
+        page.fill("#chatInput","Продолжи")
+        page.click("#chatSend")
+        page.wait_for_selector("#chatStop",state="hidden")
+        assert len(requests[1]["messages"])==4
+        page.click("#chatNew")
+        assert not page.locator(".answer").count()
+        page.fill("#chatInput","Стоп")
+        page.click("#chatSend")
+        page.wait_for_selector(".answer:has-text('Ответ')")
+        page.click("#chatStop")
+        page.wait_for_selector("#chatStatus:has-text('остановлена')")
+        page.reload()
+        page.wait_for_selector(".answer:has-text('Искорки')")
+        assert page.locator(".answer").count()==2
+        page.set_viewport_size({"width":360,"height":740})
+        page.wait_for_selector("#chatPane",state="hidden")
+        page.click("#chatOpen")
+        page.click("#chatHistory")
+        page.once("dialog",lambda d: d.accept())
+        page.click("#threadList button:last-child")
+        page.wait_for_selector("#threadList:has-text('пока нет')")
+        page.click("#threadsClose")
+        page.click("#chatSetup")
+        page.once("dialog",lambda d: d.accept())
+        page.click("#cloudRemove")
+        page.wait_for_selector("#chatConnect")
+        assert not app.CHAT.state()["configured"]
+        page.click("#chatClose")
+        assert not pane.is_visible()
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         app.DB=Path(tmp)/"test.sqlite3"
+        app.CHAT=app.cloud_chat.CloudChat(app.database,Path(tmp))
         app.init_db()
         a=app.add_record({"sector":"Память","title":"Test A","cluster":"A"})
         b=app.add_record({"sector":"Память","title":"Test B","cluster":"A"})
@@ -315,6 +387,8 @@ def main():
                 page.wait_for_function("() => document.querySelectorAll('.record-dot').length===positions.size")
                 assert not errors, errors
                 check_living_atlas(page)
+                assert not errors, errors
+                check_chat(page)
                 assert not errors, errors
                 browser.close()
         finally:
