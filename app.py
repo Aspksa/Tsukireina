@@ -22,6 +22,7 @@ STATE = DATA / "server.json"
 SECTORS = ("Память", "Знания", "Навыки", "Опыт", "Личность", "Задачи",
            "Документы", "Проекты", "ВКонтакте", "Система")
 TOKEN = secrets.token_urlsafe(32)
+INSTANCE_ID = secrets.token_hex(12)
 STARTED = time.time()
 
 @contextlib.contextmanager
@@ -508,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.send_data(403, {"error":"Forbidden host"})
         try:
+            if self.path == "/atlas-view.js":
+                return self.send_data(200, (ROOT/"atlas-view.js").read_bytes(), "text/javascript; charset=utf-8")
             if self.path == "/":
                 return self.send_data(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
             if self.path.startswith("/api/project?"):
@@ -535,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/status" or self.path.startswith("/api/status?"):
                 from urllib.parse import parse_qs,urlsplit
                 since=parse_qs(urlsplit(self.path).query).get("since",[None])[0]
-                return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, **cached_status(since)})
+                return self.send_data(200, {"app":"Tsukireina", "token":TOKEN, "instance":INSTANCE_ID, **cached_status(since)})
             if self.path=="/layout-worker.js":
                 return self.send_data(200,(ROOT/"layout-worker.js").read_bytes(),"text/javascript; charset=utf-8")
             if self.path.startswith(("/api/records?","/api/nodes?")):

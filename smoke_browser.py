@@ -8,6 +8,60 @@ from http.server import ThreadingHTTPServer
 import app
 from playwright.sync_api import sync_playwright
 
+def check_viewport(page, first_id):
+    """Use a fixed quality tier so CI hardware cannot change the animation policy."""
+    page.evaluate("""() => {
+        prefs.quality="balanced";
+        render();
+        window.originalDot=document.querySelector(".record-dot");
+    }""")
+    page.wait_for_function("() => document.querySelectorAll('.neural-signal').length===1")
+    assert page.evaluate("""() => {
+        const signal=document.querySelector(".neural-signal");
+        return signal.getAttribute("d")===document.querySelector(".actual-link").getAttribute("d")
+            && signal.getAnimations().length===1;
+    }""")
+    # Use an off-centre cursor so a zoom about the canvas centre fails the check.
+    page.evaluate("""() => {
+        const map=document.querySelector("#map");
+        const p=new DOMPoint(390,300).matrixTransform(map.getScreenCTM());
+        map.dispatchEvent(new WheelEvent("wheel",{clientX:p.x,clientY:p.y,deltaY:-175}));
+    }""")
+    page.wait_for_function("() => wheelTarget===null && zoom>1")
+    assert page.evaluate("() => Math.abs(panX-160*(zoom-1))<2 && Math.abs(panY-150*(zoom-1))<2")
+    page.evaluate("() => setZoom(10)")
+    page.wait_for_function("() => visibleIds.size===0 && document.querySelectorAll('.record-dot,.neural-signal,.node-name').length===0")
+    page.evaluate("id => {prefs.low=true;centerOn(positions.get(id).p,7)}",first_id)
+    page.wait_for_function("() => document.querySelector('.node-name:not(.hidden-label)')?.textContent.includes('чт.')")
+    assert page.evaluate("() => window.originalDot.isConnected && !document.querySelector('.neural-signal')")
+    page.evaluate("""async() => {
+        prefs.low=false;
+        prefs.quality="auto";
+        overview();
+        await cameraQueue;
+        await settingsQueue;
+    }""")
+
+
+def check_fast_reload(page):
+    # Hold the first write until navigation cancels it. Only the last requested
+    # choice should survive, even when the previous SQLite value was different.
+    page.evaluate("""async() => {
+        await settingsQueue;
+        const send=window.fetch;
+        window.fetch=(url,options)=>url==="/api/settings" && options?.method==="POST"
+            ? new Promise(()=>{}) : send(url,options);
+    }""")
+    page.locator("#atlasMode").select_option("circles")
+    page.locator("#atlasMode").select_option("hex")
+    assert app.load_settings()["mode"]=="rings"
+    page.reload()
+    page.wait_for_function("""() => document.querySelector("#map").dataset.cameraReady==="true"
+        && document.querySelector("#atlasMode").value==="hex"
+        && document.querySelectorAll(".record-dot").length===2 && !settingsDirty""")
+    assert app.load_settings()["mode"]=="hex"
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         app.DB=Path(tmp)/"test.sqlite3"
@@ -26,6 +80,7 @@ def main():
                 page.on("pageerror",lambda e: errors.append(str(e)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.wait_for_function("() => document.querySelectorAll('.record-dot').length === 2")
+                check_viewport(page, a)
                 assert page.locator("aside").count()==0
                 assert page.locator("#coreButton text").count()==0
                 assert page.locator(".actual-satellite").count()==2
@@ -65,8 +120,8 @@ def main():
                 assert page.locator(".record-dot").count()==2
                 page.locator("#groupMode").select_option("sector")
                 page.locator("#groupMode").select_option("cluster")
-                page.locator("#atlasMode").select_option("hex")
-                page.wait_for_function("() => fetch('/api/settings').then(r=>r.json()).then(r=>r.settings?.mode==='hex')")
+                check_fast_reload(page)
+                # With no pending change the next load must use the committed value.
                 page.reload()
                 page.wait_for_function("() => document.querySelector('#atlasMode').value==='hex' && document.querySelectorAll('.record-dot').length===2")
                 menu()
@@ -174,6 +229,17 @@ def main():
                 elapsed=time.perf_counter()-start
                 print(f"Chromium 100k rows overview+focus: {elapsed:.3f}s")
                 assert elapsed<30, elapsed
+                assert not errors, errors
+                # The logical page stays intact when the DOM is windowed.
+                page.evaluate("""() => {
+                    const v=[...positions.values()].find(v=>v.node.sector==="Память");
+                    centerOn(v.p,15);
+                }""")
+                page.wait_for_function("""() => document.querySelectorAll('.record-dot').length>0
+                    && document.querySelectorAll('.record-dot').length<1000
+                    && [...positions.values()].filter(v=>v.node.sector==="Память").length===1000""")
+                page.evaluate("() => overview()")
+                page.wait_for_function("() => document.querySelectorAll('.record-dot').length===positions.size")
                 assert not errors, errors
                 browser.close()
         finally:
