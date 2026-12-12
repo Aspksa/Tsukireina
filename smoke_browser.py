@@ -33,7 +33,8 @@ def check_viewport(page, first_id):
     page.evaluate("() => setZoom(10)")
     page.wait_for_function("() => visibleIds.size===0 && document.querySelectorAll('.record-dot,.neural-signal,.node-name').length===0")
     page.evaluate("id => {prefs.low=true;centerOn(positions.get(id).p,7)}",first_id)
-    page.wait_for_function("() => document.querySelector('.node-name:not(.hidden-label)')?.textContent.includes('чт.')")
+    page.wait_for_function("""() => !labelPending &&
+        document.querySelector('.node-name:not(.hidden-label)')?.textContent.includes('чт.')""")
     assert page.evaluate("() => window.originalDot.isConnected && !document.querySelector('.neural-signal')")
     page.evaluate("""async() => {
         prefs.low=false;

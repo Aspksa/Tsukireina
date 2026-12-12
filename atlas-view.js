@@ -101,7 +101,8 @@ function unmountRecord(v){
 }
 function placeLabel(v,p){
     attr(v.label,"x",p[0]);
-    attr(v.label,"y",p[1]-(v.square?v.size:Math.min(v.size,6/detailScale))-5/detailScale);
+    // Leave room for font descenders, collision padding and subpixel rounding.
+    attr(v.label,"y",p[1]-(v.square?v.size:Math.min(v.size,6/detailScale))-8/detailScale);
 }
 function labelObstacles(){
     // Reserve the marks themselves before placing captions in free space.
