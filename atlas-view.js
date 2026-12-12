@@ -101,7 +101,8 @@ function unmountRecord(v){
 }
 function placeLabel(v,p){
     attr(v.label,"x",p[0]);
-    attr(v.label,"y",p[1]-(v.square?v.size:Math.min(v.size,6/detailScale))-5/detailScale);
+    // Leave room for font descenders, collision padding and subpixel rounding.
+    attr(v.label,"y",p[1]-(v.square?v.size:Math.min(v.size,6/detailScale))-8/detailScale);
 }
 function labelObstacles(){
     // Reserve the marks themselves before placing captions in free space.
@@ -159,6 +160,7 @@ function syncViewport(){
     }
     const level=!prefs.labels||zoom<2.8 ? 0 : zoom<6 ? 1 : 2;
     if(visibleIds) for(const id of visibleIds) if(!visible.has(id)) unmountRecord(positions.get(id));
+    let labelsMounted=false;
     for(const id of visible){
         const v=positions.get(id), entering=!visibleIds?.has(id);
         if(entering) mountRecord(v);
@@ -166,8 +168,13 @@ function syncViewport(){
             if(!v.square) attr(v.dot,"r",Math.min(v.size,6/detailScale));
             if(v.light) attr(v.light,"r",Math.min(v.size+1.6,9/detailScale));
         }
-        if(entering || detailShown!==level || (level && lastScale!==detailScale)) updateDetail(v,level);
+        if(entering || detailShown!==level || (level && lastScale!==detailScale)){
+            updateDetail(v,level);
+            if(level && (entering || detailShown!==level)) labelsMounted=true;
+        }
     }
+    // A slow frame can mount hidden labels after the camera's label timer fired.
+    if(labelsMounted) scheduleLabels();
     lastScale=detailScale;
     detailShown=level;
     visibleIds=visible;

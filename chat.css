@@ -1,0 +1,74 @@
+#workspace{display:flex;flex:1;min-height:0;position:relative}
+#workspace main{min-width:0}
+#chatPane{position:relative;display:flex;flex-direction:column;flex:0 0 clamp(340px,29vw,485px);min-width:0;background:linear-gradient(155deg,var(--bg2),var(--bg3));color:var(--text);border-left:1px solid color-mix(in srgb,var(--accent) 22%,var(--bg3));--hint:color-mix(in srgb,var(--text) 45%,var(--muted))}
+body.contemplate #chatPane,#chatPane[hidden],#chatPane [hidden],#cloudDialog [hidden]{display:none!important}
+#chatOpen,.chatIcon,#chatModel,#chatEarlier,#chatIdeas button,#threadList button{cursor:pointer;background:transparent;color:inherit;width:auto;border:0;margin:0;font:inherit}
+#chatOpen,.chatIcon{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:31px;height:32px;padding:5px;border-radius:8px;color:var(--hint,var(--ink))}
+#chatOpen{padding:0 11px;border:1px solid var(--outline);color:var(--accent);font:13px system-ui}
+#chatOpen[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+#chatOpen svg,.chatIcon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#chatPane button:hover:not(:disabled),#threadList button:hover,#chatOpen:hover{color:var(--accent);background:var(--control)}
+#chatPane button:disabled,#cloudDialog button:disabled{opacity:.5;cursor:default}
+.chatTop{padding:17px 13px 15px 19px;display:flex;align-items:center;gap:3px;border-bottom:1px solid color-mix(in srgb,var(--outline) 56%,transparent)}
+.moonMark{width:40px;height:40px;flex-shrink:0;margin-right:8px}
+.chatIdentity{min-width:0;flex:1}
+.chatIdentity strong{font:600 16px system-ui;letter-spacing:.02em}
+#chatModel{padding:2px 0;display:block;font:11px system-ui;color:var(--hint);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatModel::before{content:"";display:inline-block;width:6px;height:6px;background:var(--muted);border-radius:100%;margin-right:6px;vertical-align:1px}
+#chatModel.ready::before{background:var(--accent)}
+#chatScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--outline) transparent;padding:16px 21px}
+#chatWelcome{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 0 24px}
+.constellation{width:210px;max-width:90%;color:var(--accent);margin-bottom:5px}
+#chatHeading{font:550 21px system-ui;letter-spacing:-.02em}
+#chatIntro{color:var(--hint);font-size:14px;max-width:280px;margin:10px auto 23px}
+#chatPane .chatPrimary,#cloudDialog .chatPrimary{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:10px;background:var(--accent);color:var(--bg3);padding:12px 19px;font:600 14px system-ui;width:auto}
+#chatPane .chatPrimary:hover,#cloudDialog .chatPrimary:hover{background:var(--accent)!important;color:var(--bg3)!important;filter:brightness(1.09)}
+#chatIdeas{display:grid;gap:8px}
+#chatIdeas button,#chatEarlier{border:1px solid var(--outline);border-radius:10px;padding:10px 12px}
+#chatEarlier{display:block;margin:auto;font-size:12px}
+#chatMessages{display:flex;flex-direction:column;gap:18px}
+#chatMessages:not(:empty){padding:8px 0}
+.chatLine{font-size:14px;line-height:1.62;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}
+.chatLine.ask{align-self:flex-end;background:color-mix(in srgb,var(--accent) 12%,var(--bg2));border-radius:16px 16px 4px 16px;padding:10px 15px;max-width:92%}
+.chatLine.answer{width:100%;padding:0 2px}
+.replyBy{font-size:12px;display:flex;align-items:center;gap:8px;color:var(--accent);margin-bottom:6px}
+.replyBy span{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hint);min-width:0}
+.replyBy button{background:none;color:var(--hint);border:0;cursor:pointer;margin-left:auto;font-size:11px}
+.chatFoot{padding:0 17px 14px}
+#chatStatus,#cloudFeedback{color:var(--hint,var(--text));font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#chatStatus:not(:empty),#cloudFeedback:not(:empty){padding:8px 0}
+#chatStatus.error,#cloudFeedback.error{color:#fa9487}
+body.paper #chatStatus.error,body.paper #cloudFeedback.error{color:#982a2a}
+#chatForm{display:flex;align-items:flex-end;gap:5px;padding:9px 10px 9px 13px;background:color-mix(in srgb,var(--surface) 85%,transparent);border:1px solid var(--outline);border-radius:16px}
+#chatForm:focus-within{border-color:var(--accent)}
+#chatInput{font:14px/21px system-ui;min-width:0;min-height:34px;max-height:155px;height:34px;resize:none;flex:1;padding:6px 0;background:none;color:var(--text);outline:0;border:0;margin:0}
+#chatInput::placeholder{color:var(--hint)}
+#chatForm button{background:var(--accent);color:var(--bg3);width:34px;height:34px;border-radius:50%}
+#chatForm button:hover:not(:disabled){background:var(--accent);color:var(--bg3);filter:brightness(1.12)}
+.chatFoot small{display:block;margin-top:10px;color:var(--hint);font:11px/1.45 system-ui;text-align:center}
+#cloudDialog,#threadsDialog{border-color:var(--outline);padding:23px}
+#cloudDialog h2{font-size:17px}
+#cloudDialog label{display:block;margin:17px 0 0}
+#cloudDialog input,#cloudDialog select{width:100%;font-size:14px;margin-top:7px}
+#cloudDialog #cloudRemember{width:auto;margin:0;vertical-align:middle;accent-color:var(--accent)}
+#cloudDialog p{font-size:13px;color:var(--text);opacity:.84}
+#cloudDialog .cloudRow,#threadList>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#cloudDialog .cloudRow button,#cloudDialog select{border:1px solid var(--outline);border-radius:9px;cursor:pointer;background:var(--control);color:var(--text);padding:10px;font:13px system-ui}
+#cloudDialog .cloudRow button{width:auto}
+#cloudDialog #cloudSave{margin-left:auto;background:var(--accent);color:var(--bg3);padding-inline:19px}
+#threadList>div{border-bottom:1px solid var(--outline)}
+#threadList button{padding:14px 5px;text-align:left;overflow-wrap:anywhere}
+#threadList button:first-child{flex:1}
+#threadList button:last-child{font-size:12px;color:var(--muted)}
+@media(max-width:850px){
+ #chatPane{position:absolute;inset:0 0 0 auto;width:min(410px,100%);z-index:10;box-shadow:-12px 0 30px #0005}
+ #headerTotal{display:none}
+}
+@media(max-width:470px){
+ #chatPane{width:100%}
+ header small{font-size:7px;letter-spacing:.08em}
+ #chatOpen{font-size:12px;padding:0 7px}
+ .chatTop{padding:12px}
+ #chatInput{font-size:16px}
+}
+@media(max-height:600px){.constellation{display:none}.chatTop{padding-block:7px}.chatFoot{padding-bottom:7px}}

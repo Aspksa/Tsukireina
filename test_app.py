@@ -1,6 +1,7 @@
 import tempfile
 import sqlite3
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import app
 
@@ -197,7 +198,8 @@ class DatabaseTests(unittest.TestCase):
 
     def test_ultra_cache_and_100000(self):
         import time
-        with tempfile.TemporaryDirectory() as directory:
+        # Only the wall clock drives cache expiry. Keep perf_counter real.
+        with tempfile.TemporaryDirectory() as directory, patch("app.time.time", return_value=time.time()) as clock:
             path=Path(directory)/"ultra.sqlite3"
             app.init_db(path)
             with app.database(path) as con:
@@ -224,6 +226,10 @@ class DatabaseTests(unittest.TestCase):
             updated=app.cached_status(first["revision"],path)
             self.assertFalse(updated.get("unchanged",False))
             self.assertEqual(updated["camera"]["rings"]["zoom"],20)
+            clock.return_value += 60
+            refreshed = app.cached_status(updated["revision"], path)
+            self.assertNotEqual(refreshed["revision"], updated["revision"])
+            self.assertEqual(refreshed["total"], 100000)
             app.save_settings({"quality":"ultra","exportSize":"8k"},path)
             self.assertEqual(app.load_settings(path)["quality"],"ultra")
             app.add_record({"sector":"Память","title":"New"},path)
