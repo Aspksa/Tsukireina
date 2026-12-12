@@ -176,7 +176,9 @@
         const save=el("cloudSave");
         save.disabled=true;
         try{
-            refreshUI(await call("configure",{key:key.value.trim(),model:id,remember:remember.checked}));
+            const updated=await call("configure",{key:key.value.trim(),model:id,remember:remember.checked});
+            key.value="";
+            refreshUI(updated);
             dialog.close();notice("");input.focus();
         }catch(e){feedback(e.message,true)}
         finally{save.disabled=false}
