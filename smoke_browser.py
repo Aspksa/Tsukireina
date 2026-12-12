@@ -62,6 +62,79 @@ def check_fast_reload(page):
     assert app.load_settings()["mode"]=="hex"
 
 
+def check_living_atlas(page):
+    """Stress the regular UI with 50 populated SQLite sectors and real links."""
+    extra = ["Группа " + str(i) for i in range(12, 51)]
+    for name in extra:
+        app.create_sector(name)
+    with app.database() as con:
+        con.executemany(
+            "INSERT INTO records(sector,title,cluster,created,read_count) VALUES(?,?,?,'2020-01-01 00:00:00',?)",
+            [(name, f"Страница {i}", "Примеры", 7 if i == 19 else 0)
+             for name in ["Дополнительный раздел", *extra] for i in range(20)])
+    a = app.add_record({"sector":extra[0],"title":"Связь A"})
+    b = app.add_record({"sector":extra[1],"title":"Связь Б"})
+    app.link_records(a, b)
+    page.evaluate("async() => {await settingsQueue;await cameraQueue}")
+    page.reload()
+    page.wait_for_function("() => state?.total===100804 && names.length===50")
+    page.evaluate("""() => {
+        Object.assign(prefs,{mode:"rings",theme:"ocean",quality:"balanced",low:false});
+        overview();
+    }""")
+    assert page.locator(".sector").count() == 50
+    assert page.evaluate("""() => {
+        const extent=name=>sectorGeometry.get(name).end;
+        const radii=new Set([...satellites.values()].map(({p})=>Math.round(Math.hypot(p[0]-CX,p[1]-CY))));
+        return extent("Память")>extent("Группа 12") && radii.size===3;
+    }""")
+    assert page.evaluate("""() => {
+        const rows=[...positions.values()].filter(v=>v.node.sector==="Группа 12");
+        const hot=rows.find(v=>v.node.read_count===7), cold=rows.find(v=>!v.node.read_count && !activeRecently(v.node));
+        return hot.size>cold.size && hot.opacity>cold.opacity && hot.light?.isConnected && !cold.light;
+    }""")
+    label=page.locator('.sector[data-sector="Группа 12"] .sector-hit')
+    label.evaluate("""el=>el.dispatchEvent(new PointerEvent("pointerover",{
+        clientX:1270,clientY:890,bubbles:true}))""")
+    box=page.locator("#sectorCard").bounding_box()
+    assert box and box["x"]+box["width"]<=1280 and box["y"]+box["height"]<=900
+    label.evaluate("""el=>el.dispatchEvent(new PointerEvent("pointerout",{bubbles:true}))""")
+    assert page.locator("#sectorCard").is_hidden()
+    label.focus()
+    page.locator("#sectorCard").wait_for()
+    assert page.locator("#cardTitle").inner_text()=="Группа 12"
+    assert page.locator("#cardRecords").inner_text()=="21"
+    assert page.locator("#cardLinks").inner_text()=="1"
+    assert page.locator(".fan-linked").count()==1
+    assert page.evaluate("() => new Set([...document.querySelectorAll('.hover-fan')].map(n=>n.getAttribute('stroke'))).size>1")
+    page.keyboard.press("Escape")
+    assert page.locator("#sectorCard").is_hidden()
+    assert page.locator(".hover-fan").count()==0
+    for mode in ("rings","hex","command","circles"):
+        page.evaluate("mode => {switchMode(mode);overview()}",mode)
+        assert page.evaluate("""() => {
+            if(modeAnchors.size!==50 || [...positions.values()].some(v=>!v.p.every(Number.isFinite)))return false;
+            if(prefs.mode==="command"||prefs.mode==="circles"){
+                const radii=[...modeAnchors.values()].map(p=>Math.hypot(p[0]-CX,p[1]-CY));
+                return Math.max(...radii)-Math.min(...radii)<.001;
+            }
+            const pts=[...satellites.values()].map(x=>x.p);
+            if(pts.length<50)return false;
+            for(let i=0;i<pts.length;i++)for(let j=0;j<i;j++){
+                if(Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1])<13)return false;
+            }
+            return true;
+        }"""),mode
+        if mode=="hex":
+            assert page.locator(".sector polygon.mode-outline").count()==50
+            assert page.locator('.actual-satellite[data-sector="Навыки"]').count()>0
+            assert page.evaluate("""() => [...modeAnchors.values()].every(([x,y])=>
+                x>=hexRadius()*.866 && x<=1100-hexRadius()*.866 && y>=hexRadius() && y<=900-hexRadius())""")
+    page.evaluate("async() => {switchMode('rings');await settingsQueue}")
+    assert app.load_settings()["theme"]=="ocean"
+    assert app.snapshot()["total"]==100804
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         app.DB=Path(tmp)/"test.sqlite3"
@@ -240,6 +313,8 @@ def main():
                     && [...positions.values()].filter(v=>v.node.sector==="Память").length===1000""")
                 page.evaluate("() => overview()")
                 page.wait_for_function("() => document.querySelectorAll('.record-dot').length===positions.size")
+                assert not errors, errors
+                check_living_atlas(page)
                 assert not errors, errors
                 browser.close()
         finally:
