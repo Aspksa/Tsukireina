@@ -49,7 +49,7 @@ function restorePrefs(){
 function addDot(group,node,p,c,size,square=false){
     const old = recordPool.get(node.id);
     const dot = old?.square === square ? old.dot : null;
-    positions.set(node.id,{node,p,c,size,square,group,dot,label:old?.label,
+    positions.set(node.id,{node,p,c,size,baseSize:size,square,group,dot,label:old?.label,
         fresh:lastRender && node.id>maxKnownId, emphasis:0, hidden:false});
 }
 function attr(element,key,value){
@@ -62,6 +62,7 @@ function styleDot(v){
     v.dot.classList.toggle("neural-hidden",v.hidden);
     v.dot.classList.toggle("neural-match",matchIds.has(v.node.id));
     v.label?.classList.toggle("neural-hidden",v.hidden);
+    if(v.light){ v.light.classList.toggle("neural-hidden",v.hidden); v.light.classList.toggle("dim",v.emphasis===-1) }
 }
 function emphasize(v,yes){
     const next = yes==null ? 0 : yes ? 1 : -1;
@@ -71,16 +72,16 @@ function mountRecord(v){
     const {node,size,square,group,c}=v;
     const dot = v.dot ??= el(square?"rect":"circle");
     const attrs = {fill:c,class:"record-dot"+(v.fresh&&motion()?" born":""),
-        opacity:brightness(node)*(square?.78:1),"data-id":node.id,role:"button","aria-label":node.title};
+        opacity:v.opacity,"data-id":node.id,role:"button","aria-label":node.title};
     Object.assign(attrs,square?{width:2*size,height:2*size,rx:.45}:{r:size});
     for(const [key,value] of Object.entries(attrs)) attr(dot,key,value);
     v.fresh=false;
     const neural=prefs.mode==="neural";
     dot.classList.toggle("neural-pin",neural && pinMap.has(node.id));
-    dot.classList.toggle("neural-recent",neural && activeRecently(node));
     styleDot(v);
     setDotPosition(v,v.current||v.p);
     group.append(dot);
+    paintRecord(v);
     if(v.halo) group.append(v.halo,v.projectLabel);
 }
 function setDotPosition(v,p){
@@ -88,6 +89,7 @@ function setDotPosition(v,p){
     if(!v.dot) return;
     attr(v.dot,"cx",p[0]); attr(v.dot,"cy",p[1]);
     if(v.square){ attr(v.dot,"x",p[0]-v.size); attr(v.dot,"y",p[1]-v.size) }
+    if(v.light){attr(v.light,"cx",p[0]);attr(v.light,"cy",p[1])}
     if(v.halo){
         attr(v.halo,"cx",p[0]); attr(v.halo,"cy",p[1]);
         attr(v.projectLabel,"x",p[0]+8); attr(v.projectLabel,"y",p[1]-6);
@@ -95,7 +97,7 @@ function setDotPosition(v,p){
     if(v.label) placeLabel(v,p)
 }
 function unmountRecord(v){
-    v.dot?.remove(); v.label?.remove(); v.halo?.remove(); v.projectLabel?.remove();
+    v.dot?.remove(); v.light?.remove(); v.label?.remove(); v.halo?.remove(); v.projectLabel?.remove();
 }
 function placeLabel(v,p){
     attr(v.label,"x",p[0]);
@@ -162,6 +164,7 @@ function syncViewport(){
         if(entering) mountRecord(v);
         if(entering || lastScale!==detailScale){
             if(!v.square) attr(v.dot,"r",Math.min(v.size,6/detailScale));
+            if(v.light) attr(v.light,"r",Math.min(v.size+1.6,9/detailScale));
         }
         if(entering || detailShown!==level || (level && lastScale!==detailScale)) updateDetail(v,level);
     }
@@ -256,7 +259,7 @@ function makeSatellite(item){
 }
 function patchSatellite({icon,n}){
     if(!icon) return;
-    attr(icon,"opacity",activeRecently(n)?1:Math.min(.85,.36+.12*Math.log2(1+(n.read_count||0))));
+    attr(icon,"opacity",activeRecently(n)?1:Math.min(.92,.64+.10*Math.log2(1+(n.read_count||0))));
     const title=icon.querySelector("title"), value=recordTooltip(n);
     if(title.textContent!==value) title.textContent=value;
 }

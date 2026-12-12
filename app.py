@@ -509,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.send_data(403, {"error":"Forbidden host"})
         try:
+            if self.path == "/living-atlas.js":
+                return self.send_data(200, (ROOT/"living-atlas.js").read_bytes(), "text/javascript; charset=utf-8")
             if self.path == "/atlas-view.js":
                 return self.send_data(200, (ROOT/"atlas-view.js").read_bytes(), "text/javascript; charset=utf-8")
             if self.path == "/":
